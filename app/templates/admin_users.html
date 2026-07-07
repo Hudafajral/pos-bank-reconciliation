@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin · Users — {{ app_name }}</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    {% include "base_navbar.html" %}
+
+    <main class="main">
+      <h1>Manajemen User</h1>
+      <p>Buat akun baru, nonaktifkan user, atau reset password.</p>
+
+      <div class="card">
+        <h3>Tambah User</h3>
+        <div id="create-alert"></div>
+        <form id="create-user-form" class="form-row" style="align-items:flex-end;flex-wrap:wrap">
+          <div class="field">
+            <label for="u-username">Username</label>
+            <input type="text" id="u-username" required />
+          </div>
+          <div class="field">
+            <label for="u-password">Password</label>
+            <input type="password" id="u-password" required />
+          </div>
+          <div class="field">
+            <label for="u-email">Email</label>
+            <input type="email" id="u-email" />
+          </div>
+          <div class="field" style="max-width:150px">
+            <label for="u-role">Role</label>
+            <select id="u-role">
+              <option value="USER">USER</option>
+              <option value="ADMIN">ADMIN</option>
+            </select>
+          </div>
+          <div class="field" style="flex:0">
+            <button type="submit" class="btn btn-primary">+ Tambah</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3>Daftar User</h3>
+        <div id="users-loading" class="muted">Memuat...</div>
+        <div class="table-wrap">
+          <table id="users-table" class="hidden">
+            <thead><tr><th>ID</th><th>Username</th><th>Email</th><th>Role</th><th>Status</th><th></th></tr></thead>
+            <tbody id="users-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Reset password modal -->
+  <div id="reset-modal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Reset Password</h3>
+        <button class="btn btn-ghost btn-sm" id="reset-modal-close">✕</button>
+      </div>
+      <div id="reset-alert"></div>
+      <form id="reset-form">
+        <input type="hidden" id="reset-user-id" />
+        <div class="field">
+          <label for="reset-new-password">Password Baru</label>
+          <input type="password" id="reset-new-password" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%">Simpan</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/admin_users.js"></script>
+</body>
+</html>

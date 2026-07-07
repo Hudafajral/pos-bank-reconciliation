@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin · Audit Log — {{ app_name }}</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    {% include "base_navbar.html" %}
+
+    <main class="main">
+      <h1>Audit Log</h1>
+      <p>200 aktivitas terbaru di seluruh sistem.</p>
+
+      <div class="card">
+        <div id="audit-loading" class="muted">Memuat log...</div>
+        <div class="table-wrap">
+          <table id="audit-table" class="hidden">
+            <thead><tr><th>Waktu</th><th>User ID</th><th>Aksi</th><th>Payload</th></tr></thead>
+            <tbody id="audit-tbody"></tbody>
+          </table>
+        </div>
+        <div id="audit-empty" class="empty-state hidden">Belum ada aktivitas tercatat.</div>
+      </div>
+    </main>
+  </div>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/admin_audit.js"></script>
+</body>
+</html>

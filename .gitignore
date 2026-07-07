@@ -1,0 +1,25 @@
+ # Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+
+# Virtual Environment
+.venv/
+venv/
+ENV/
+
+# Database & File Sensitif
+.env
+dev.db
+*.db
+*.sqlite3
+
+# Storage / File Upload (PDF & Gambar hasil testing)
+storage/pdf/
+storage/transfers/
+
+# System files
+.DS_Store
+Thumbs.db

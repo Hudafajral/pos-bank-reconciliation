@@ -1,0 +1,20 @@
+<header class="navbar">
+  <div class="navbar-brand">
+    <span class="dot"></span> {{ app_name }}
+  </div>
+  <nav class="navbar-links">
+    <a href="/dashboard">Dashboard</a>
+    <div class="dropdown admin-only" style="display:none">
+      <a href="#">Admin ▾</a>
+      <div class="dropdown-menu">
+        <a href="/admin/users">Users</a>
+        <a href="/admin/settings">Settings</a>
+        <a href="/admin/audit">Audit Log</a>
+      </div>
+    </div>
+  </nav>
+  <div class="navbar-right">
+    <span class="navbar-user" id="nav-user-label"></span>
+    <a href="#" id="nav-logout-btn" class="btn btn-ghost btn-sm">Logout</a>
+  </div>
+</header>

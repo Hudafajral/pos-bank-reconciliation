@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sesi #{{ session_id }} — {{ app_name }}</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    {% include "base_navbar.html" %}
+
+    <main class="main" data-session-id="{{ session_id }}">
+      <div class="card-header">
+        <div>
+          <h1>Sesi #{{ session_id }}</h1>
+          <p><a href="/dashboard">← Kembali ke daftar sesi</a></p>
+        </div>
+        <span id="session-status-badge" class="badge">-</span>
+      </div>
+
+      <!-- Ringkasan -->
+      <div class="card">
+        <h3>Ringkasan</h3>
+        <div id="summary-loading" class="muted">Memuat ringkasan...</div>
+        <div class="card-grid hidden" id="summary-grid">
+          <div class="stat"><div class="value" id="stat-transfer-sum">-</div><div class="label">Total Transfer (OCR)</div></div>
+          <div class="stat"><div class="value" id="stat-cash-net">-</div><div class="label">Kas Bersih</div></div>
+          <div class="stat"><div class="value" id="stat-valid">-</div><div class="label">Status Validasi</div></div>
+        </div>
+        <div id="pdf-totals-box" class="hidden" style="margin-top:1rem">
+          <p class="muted" style="margin-bottom:.4rem">Rincian Total PDF Laporan:</p>
+          <div class="table-wrap">
+            <table><tbody id="pdf-totals-tbody"></tbody></table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Upload PDF -->
+      <div class="card">
+        <h3>1. Upload PDF Laporan Kas</h3>
+        <p>Sistem akan mengekstrak total & ringkasan kredit secara otomatis dari PDF.</p>
+        <div id="pdf-alert"></div>
+        <form id="pdf-form" class="form-row" style="align-items:flex-end">
+          <div class="field">
+            <label for="pdf-file">File PDF</label>
+            <input type="file" id="pdf-file" accept="application/pdf" required />
+          </div>
+          <div class="field" style="flex:0">
+            <button type="submit" class="btn btn-primary" id="pdf-btn">Upload PDF</button>
+          </div>
+        </form>
+        <div id="pdf-result" class="hidden">
+          <hr class="divider" />
+          <p class="muted">Preview teks hasil ekstraksi:</p>
+          <pre id="pdf-preview" style="white-space:pre-wrap;font-size:.8rem;color:var(--text-muted);max-height:160px;overflow:auto;background:var(--bg-soft);padding:.75rem;border-radius:8px"></pre>
+        </div>
+      </div>
+
+      <!-- Upload Transfers -->
+      <div class="card">
+        <h3>2. Upload Bukti Transfer</h3>
+        <p>Bisa unggah beberapa gambar sekaligus (mutasi BCA). Diproses via OCR otomatis.</p>
+        <div id="transfer-alert"></div>
+        <form id="transfer-form" class="form-row" style="align-items:flex-end">
+          <div class="field">
+            <label for="transfer-files">Foto Bukti Transfer</label>
+            <input type="file" id="transfer-files" accept="image/*" multiple required />
+          </div>
+          <div class="field" style="flex:0">
+            <button type="submit" class="btn btn-primary" id="transfer-btn">Upload & Proses</button>
+          </div>
+        </form>
+        <div id="transfer-results"></div>
+      </div>
+
+      <!-- Cash Transactions -->
+      <div class="card">
+        <h3>3. Transaksi Kas Manual</h3>
+        <p>Catat setoran ke brankas (SAFE_IN) dan pengeluaran dari laci kasir (DRAWER_OUT). Menyimpan akan menggantikan seluruh data sebelumnya untuk sesi ini.</p>
+        <div id="cash-alert"></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Tipe</th><th>Jumlah</th><th>Catatan</th><th></th></tr></thead>
+            <tbody id="cash-tbody"></tbody>
+          </table>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="cash-add-row" style="margin-top:.5rem">+ Tambah Baris</button>
+        <div style="margin-top:1rem">
+          <button class="btn btn-primary" id="cash-save-btn">Simpan Transaksi Kas</button>
+        </div>
+      </div>
+
+      <!-- Validation -->
+      <div class="card">
+        <h3>4. Jalankan Validasi</h3>
+        <div id="validation-alert"></div>
+        <button class="btn btn-accent" id="run-validation-btn">▶ Jalankan Validasi</button>
+        <div id="validation-result" class="hidden" style="margin-top:1rem">
+          <div class="card-grid">
+            <div class="stat"><div class="value" id="v-debit-pdf">-</div><div class="label">Debit (PDF)</div></div>
+            <div class="stat"><div class="value" id="v-debit-ss">-</div><div class="label">Debit (Screenshot)</div></div>
+            <div class="stat"><div class="value" id="v-debit-diff">-</div><div class="label">Selisih Debit</div></div>
+            <div class="stat"><div class="value" id="v-tunai-pdf">-</div><div class="label">Tunai (PDF)</div></div>
+            <div class="stat"><div class="value" id="v-tunai-input">-</div><div class="label">Tunai (Input)</div></div>
+            <div class="stat"><div class="value" id="v-tunai-diff">-</div><div class="label">Selisih Tunai</div></div>
+          </div>
+          <p style="margin-top:.75rem">Hasil akhir: <span id="v-is-valid" class="badge">-</span></p>
+        </div>
+      </div>
+
+      <!-- Credit summary -->
+      <div class="card">
+        <h3>5. Ringkasan Kredit / Piutang</h3>
+        <div id="credit-loading" class="muted">Memuat ringkasan kredit...</div>
+        <div id="credit-list"></div>
+        <div id="credit-empty" class="empty-state hidden">Belum ada data kredit untuk sesi ini (upload PDF laporan dulu).</div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Pay debtor modal -->
+  <div id="pay-modal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Bayar Piutang</h3>
+        <button class="btn btn-ghost btn-sm" id="pay-modal-close">✕</button>
+      </div>
+      <div id="pay-alert"></div>
+      <form id="pay-form">
+        <input type="hidden" id="pay-debtor-id" />
+        <div class="field">
+          <label>Nama</label>
+          <input type="text" id="pay-debtor-name" disabled />
+        </div>
+        <div class="field">
+          <label for="pay-method">Metode</label>
+          <select id="pay-method">
+            <option value="CASH">Tunai (CASH)</option>
+            <option value="DEBIT">Debit (DEBIT)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="pay-amount">Jumlah</label>
+          <input type="number" id="pay-amount" min="1" required />
+        </div>
+        <div class="field">
+          <label for="pay-datetime">Waktu Bayar</label>
+          <input type="datetime-local" id="pay-datetime" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%">Simpan Pembayaran</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/session_detail.js"></script>
+</body>
+</html>

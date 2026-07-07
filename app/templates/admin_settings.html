@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin · Settings — {{ app_name }}</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    {% include "base_navbar.html" %}
+
+    <main class="main">
+      <h1>Pengaturan Aplikasi</h1>
+      <p>Toleransi selisih validasi, mode pembayaran default, dan template PDF.</p>
+
+      <div class="card">
+        <div id="settings-loading" class="muted">Memuat pengaturan...</div>
+        <div id="settings-alert"></div>
+        <form id="settings-form" class="hidden">
+          <div class="form-row">
+            <div class="field">
+              <label for="s-tolerance">Toleransi Selisih (Rp)</label>
+              <input type="number" id="s-tolerance" min="0" required />
+            </div>
+            <div class="field">
+              <label for="s-payment-mode">Mode Pembayaran</label>
+              <input type="text" id="s-payment-mode" required />
+            </div>
+          </div>
+          <div class="field">
+            <label for="s-pdf-template">Template PDF (JSON)</label>
+            <textarea id="s-pdf-template" rows="8" style="font-family:monospace"></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary">Simpan Pengaturan</button>
+        </form>
+      </div>
+    </main>
+  </div>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/admin_settings.js"></script>
+</body>
+</html>

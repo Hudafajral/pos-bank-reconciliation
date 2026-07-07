@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard — {{ app_name }}</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    {% include "base_navbar.html" %}
+
+    <main class="main">
+      <div class="card-header">
+        <div>
+          <h1>Sesi Validasi</h1>
+          <p>Kelola sesi audit harian kamu — upload laporan, transfer, dan jalankan validasi.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Buat Sesi Baru</h3>
+        <div id="create-alert"></div>
+        <form id="create-session-form" class="form-row" style="align-items:flex-end">
+          <div class="field" style="max-width:220px">
+            <label for="report_date">Tanggal Laporan</label>
+            <input type="date" id="report_date" required />
+          </div>
+          <div class="field" style="flex:0">
+            <button type="submit" class="btn btn-primary" id="create-btn">+ Buat Sesi</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3>Riwayat Sesi</h3>
+        </div>
+        <div id="sessions-loading" class="muted">Memuat data...</div>
+        <div class="table-wrap">
+          <table id="sessions-table" class="hidden">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Tanggal Laporan</th>
+                <th>Status</th>
+                <th>Dibuat</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="sessions-tbody"></tbody>
+          </table>
+        </div>
+        <div id="sessions-empty" class="empty-state hidden">Belum ada sesi. Buat sesi pertama kamu di atas.</div>
+      </div>
+    </main>
+  </div>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/dashboard.js"></script>
+</body>
+</html>
