@@ -56,3 +56,10 @@ def page_admin_audit(request: Request):
     return templates.TemplateResponse(
         "admin_audit.html", {"request": request, "app_name": settings.APP_NAME}
     )
+
+@router.get("/register")
+def page_register(request: Request):
+    return templates.TemplateResponse(
+        "register.html", {"request": request, "app_name": settings.APP_NAME}
+    )
+ 

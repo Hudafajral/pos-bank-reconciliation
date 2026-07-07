@@ -41,8 +41,8 @@ def compute_transfer_sum(db: Session, session_id: int) -> int:
         # Kita batasi pencarian di credit_summary yang berelasi dengan session harian ini
         piutang_cocok = (
             db.query(CreditDebtor)
-            # .join(CreditSummary)
-            # .filter(CreditSummary.session_id == session_id)
+            .join(CreditSummary)
+            .filter(CreditSummary.session_id == session_id)
             .filter(CreditDebtor.amount == transfer.amount)
             .filter(CreditDebtor.status == "BELUM_LUNAS")
             .first()

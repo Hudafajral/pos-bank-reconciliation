@@ -15,3 +15,8 @@ class MeResponse(BaseModel):
     email: Optional[EmailStr] = None
     role: str
     is_active: bool
+
+class RegisterRequest(BaseModel):
+    username: str
+    email: EmailStr
+    password: str
