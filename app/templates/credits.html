@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Detail Credit — {{ app_name }}</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    {% include "base_navbar.html" %}
+
+    <main class="main">
+      <div class="card-header">
+        <div>
+          <h1>Detail Data Credit / Piutang</h1>
+          <p>Daftar piutang aktif, status pelunasan otomatis (auto-match transfer), serta pencatatan tanggal lunas.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Nama Debitur</th>
+                <th>Nominal Awal</th>
+                <th>Sisa Piutang</th>
+                <th>Status</th>
+                <th>Tanggal Dibuat</th>
+                <th>Tanggal Lunas</th>
+                <th>Keterangan</th>
+              </tr>
+            </thead>
+            <tbody id="credits-list-tbody">
+              <tr>
+                <td colspan="7" class="muted" style="text-align: center;">Memuat data piutang pelanggan...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/credits_list.js"></script>
+</body>
+</html>

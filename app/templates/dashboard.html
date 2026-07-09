@@ -18,18 +18,29 @@
         </div>
       </div>
 
-      <div class="card">
-        <h3>Buat Sesi Baru</h3>
-        <div id="create-alert"></div>
-        <form id="create-session-form" class="form-row" style="align-items:flex-end">
-          <div class="field" style="max-width:220px">
-            <label for="report_date">Tanggal Laporan</label>
-            <input type="date" id="report_date" required />
-          </div>
-          <div class="field" style="flex:0">
-            <button type="submit" class="btn btn-primary" id="create-btn">+ Buat Sesi</button>
-          </div>
-        </form>
+      <div class="form-row container-dashboard-top">
+        
+        <div class="card card-buat-sesi">
+          <h3>Buat Sesi Baru</h3>
+          <div id="create-alert"></div>
+          <form id="create-session-form" class="form-row form-buat-sesi">
+            <div class="field field-tanggal">
+              <label for="report_date">Tanggal Laporan</label>
+              <input type="date" id="report_date" required />
+            </div>
+            <div class="field field-tombol">
+              <button type="submit" class="btn btn-primary" id="create-btn">+ Buat Sesi</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="credit-widget">
+          <span class="credit-label">Total Sisa Credit</span>
+          <span id="widget-total-outstanding" class="credit-value">
+            Rp 0
+          </span>
+        </div>
+
       </div>
 
       <div class="card">
@@ -45,7 +56,7 @@
                 <th>Tanggal Laporan</th>
                 <th>Status</th>
                 <th>Dibuat</th>
-                <th></th>
+                <th style="width: 160px; text-align: center;">Aksi</th>
               </tr>
             </thead>
             <tbody id="sessions-tbody"></tbody>
@@ -57,6 +68,6 @@
   </div>
 
   <script src="/static/js/api.js"></script>
-  <script src="/static/js/dashboard.js"></script>
+  <script src="/static/js/dashboard.js?v=99"></script>
 </body>
 </html>

@@ -63,3 +63,8 @@ def page_register(request: Request):
         "register.html", {"request": request, "app_name": settings.APP_NAME}
     )
  
+@router.get("/credits-ui")
+def page_credits_detail(request: Request):
+    return templates.TemplateResponse(
+        "credits.html", {"request": request, "app_name": settings.APP_NAME}
+    )

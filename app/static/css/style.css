@@ -73,7 +73,7 @@ p { margin: 0 0 .75rem 0; color: var(--text-muted); }
 
 .main { flex: 1; padding: 1.75rem; max-width: 1080px; margin: 0 auto; width: 100%; }
 
-/* ---------- Cards ---------- */
+---------- Cards ----------
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -188,4 +188,87 @@ tr:last-child td { border-bottom: none; }
 @media (max-width: 720px) {
   .navbar-links { display: none; }
   .main { padding: 1rem; }
+}
+
+.session-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.session-form-container {
+    flex: 1;
+    min-width: 280px;
+}
+
+.session-form {
+    align-items: flex-end;
+    margin-bottom: 0;
+}
+
+.report-date-field {
+    max-width: 220px;
+}
+
+.button-field {
+    flex: 0;
+}
+
+
+/* Layout pembungkus bagian atas dashboard */
+.container-dashboard-top {
+    align-items: stretch !important;
+    margin-bottom: var(--space-md) !important;
+}
+
+/* Pengaturan proporsi card Buat Sesi */
+.card-buat-sesi {
+    flex: 2 !important;
+    margin-bottom: 0 !important;
+}
+
+.form-buat-sesi {
+    align-items: flex-end !important;
+    margin-bottom: 0 !important;
+}
+
+.field-tanggal {
+    max-width: 220px !important;
+    margin-bottom: 0 !important;
+}
+
+.field-tombol {
+    flex: 0 !important;
+    margin-bottom: 0 !important;
+}
+
+/* Style Widget Credit bawaan kamu */
+.credit-widget {
+    background: #1e293b;
+    border: 1px solid #334155;
+    padding: 0.75rem 1rem;
+    border-radius: 6px;
+    display: flex !important;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 180px;
+    flex: 1 !important;
+    margin-bottom: 0 !important;
+}
+
+.credit-label {
+    font-size: 0.8rem;
+    color: #94a3b8;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.credit-value {
+    font-size: 1.3rem;
+    color: #f59e0b;
+    font-weight: bold;
+    margin-top: 0.25rem;
 }

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
 from sqlalchemy.orm import Session
 from datetime import datetime
+from sqlalchemy import text as table_text
 
 from app.core.deps import get_current_user
 from app.db.session import get_db
@@ -9,12 +10,11 @@ from app.models.session import ValidationSession
 from app.models.pdf_report import PdfReport
 from app.models.transfer_image import TransferImage
 from app.models.cash_transaction import CashTransaction
-from app.models.credit import CreditSummary, CreditDebtor
+from app.models.credit import CreditEntry, CreditPayment
 from app.models.validation_result import ValidationResult
 from app.models.transfer_entry import TransferEntry
 from app.services.transfer_parser import parse_bca_mutasi
 from app.services.ocr_service import ocr_text_from_image
-
 
 from app.schemas.session import (
     CreateSessionRequest, SessionResponse, PdfUploadResponse,
@@ -23,11 +23,17 @@ from app.schemas.session import (
 
 from app.services.file_service import save_upload_to_dir, get_pdf_dir, get_transfers_dir
 from app.services.pdf_service import extract_pdf_report
-from app.services.ocr_service import ocr_amount_from_image
 from app.services.validation_service import run_validation, compute_cash_physical, compute_transfer_sum
 from app.services.audit_service import log_action
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
+
+
+def clean_money_value(val):
+    if isinstance(val, (int, float)):
+        return int(val)
+    return int(str(val).replace('.', '').replace(',', '').strip())
+
 
 @router.post("", response_model=SessionResponse)
 def create_session(body: CreateSessionRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
@@ -43,11 +49,13 @@ def create_session(body: CreateSessionRequest, db: Session = Depends(get_db), us
     log_action(db, user.id, "sessions.create", {"session_id": s.id, "report_date": body.report_date})
     return SessionResponse(id=s.id, report_date=str(s.report_date), status=s.status, created_at=str(s.created_at))
 
+
 @router.get("", response_model=list[SessionResponse])
 def list_sessions(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     q = db.query(ValidationSession).filter(ValidationSession.user_id == user.id).order_by(ValidationSession.id.desc())
     items = q.all()
     return [SessionResponse(id=x.id, report_date=str(x.report_date), status=x.status, created_at=str(x.created_at)) for x in items]
+
 
 @router.post("/{session_id}/upload-pdf", response_model=PdfUploadResponse)
 def upload_pdf(session_id: int, pdf: UploadFile = File(...), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
@@ -56,41 +64,52 @@ def upload_pdf(session_id: int, pdf: UploadFile = File(...), db: Session = Depen
         raise HTTPException(status_code=404, detail="Session not found")
 
     path = save_upload_to_dir(pdf, get_pdf_dir())
-    totals, text, credit_rows = extract_pdf_report(db, path)
+
+    # extract_pdf_report sekarang murni parsing, TIDAK menyentuh DB sama sekali.
+    totals, text, credit_rows, debit_sales_items = extract_pdf_report(db, path)
 
     pr = db.query(PdfReport).filter(PdfReport.session_id == session_id).first()
     if not pr:
         pr = PdfReport(session_id=session_id)
         db.add(pr)
     pr.file_path = path
-    pr.totals_json = totals
     pr.extracted_text = text
+
+    # Simpan rincian pecahan K.Debit di totals_json supaya bisa dipakai lagi
+    # nanti saat run-validation (Tahap A).
+    totals["debit_items_breakdown"] = debit_sales_items
+    pr.totals_json = totals
     db.commit()
 
-    # rebuild credit summaries for this session
-    db.query(CreditDebtor).filter(CreditDebtor.credit_summary_id.in_(
-        db.query(CreditSummary.id).filter(CreditSummary.session_id == session_id)
-    )).delete(synchronize_session=False)
-    db.query(CreditSummary).filter(CreditSummary.session_id == session_id).delete(synchronize_session=False)
+    # Piutang hari ini di-reset kalau PDF diupload ulang.
+    db.query(CreditEntry).filter(CreditEntry.session_id_asal == session_id).delete(synchronize_session=False)
     db.commit()
 
     for row in credit_rows:
-        
-        d = s.report_date
-        
-        cs = CreditSummary(session_id=session_id, date=d, total_amount=int(row.get("total_amount") or 0), note=row.get("note"))
-        db.add(cs)
-        db.commit()
-        db.refresh(cs)
         for deb in (row.get("debtors") or []):
-            cd = CreditDebtor(credit_summary_id=cs.id, name=deb.get("name") or "Unknown", amount=int(deb.get("amount") or 0), status="BELUM_LUNAS")
-            db.add(cd)
-        db.commit()
+            nama_parsed = deb.get("name")
+            if not nama_parsed or nama_parsed.strip() == "" or "Tanpa Nama" in nama_parsed:
+                continue
+
+            nominal_debitur = int(deb.get("amount") or 0)
+            ce = CreditEntry(
+                nama_debitur=nama_parsed.strip(),
+                nominal_awal=nominal_debitur,
+                sisa=nominal_debitur,
+                status="OUTSTANDING",
+                session_id_asal=session_id,
+                keterangan=row.get("note") or "Auto-parsed via Granular Column Parser",
+            )
+            db.add(ce)
+
+    db.commit()
 
     s.status = "READY"
     db.commit()
+
     log_action(db, user.id, "sessions.upload_pdf", {"session_id": session_id, "pdf_path": path, "totals": totals})
     return PdfUploadResponse(totals=totals, extracted_text_preview=(text[:500] if text else ""))
+
 
 @router.post("/{session_id}/upload-transfers")
 def upload_transfers(session_id: int, files: list[UploadFile] = File(...), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
@@ -101,16 +120,9 @@ def upload_transfers(session_id: int, files: list[UploadFile] = File(...), db: S
     saved = []
     for f in files:
         path = save_upload_to_dir(f, get_transfers_dir())
-
-        # OCR full text (penting untuk mutasi BCA yang banyak transaksi)
         text = ocr_text_from_image(path)
-        # return {"ocr_preview": (text[:2500] if text else ""), "len": (len(text) if text else 0)}
-
-
-        # parse jadi banyak transaksi
         entries = parse_bca_mutasi(text)
 
-        # simpan gambar (1 file)
         ti = TransferImage(session_id=session_id, file_path=path)
         db.add(ti)
         db.commit()
@@ -127,23 +139,14 @@ def upload_transfers(session_id: int, files: list[UploadFile] = File(...), db: S
                 note=e.get("note"),
             )
             db.add(te)
-            db.flush()  # dapat id tanpa commit per row
-
+            db.flush()
             created_entries.append({
-                "id": te.id,
-                "type": te.tx_type,
-                "amount": te.amount,
-                "name": te.name,
-                "note": te.note,
+                "id": te.id, "type": te.tx_type, "amount": te.amount,
+                "name": te.name, "note": te.note,
             })
 
         db.commit()
-
-        saved.append({
-            "image_id": ti.id,
-            "path": ti.file_path,
-            "entries": created_entries
-        })
+        saved.append({"image_id": ti.id, "path": ti.file_path, "entries": created_entries})
 
     log_action(db, user.id, "sessions.upload_transfers", {"session_id": session_id, "count": len(saved)})
     return {"items": saved}
@@ -155,7 +158,6 @@ def set_cash_transactions(session_id: int, body: CashTxRequest, db: Session = De
     if not s:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    # replace all
     db.query(CashTransaction).filter(CashTransaction.session_id == session_id).delete()
     db.commit()
 
@@ -171,12 +173,101 @@ def set_cash_transactions(session_id: int, body: CashTxRequest, db: Session = De
     log_action(db, user.id, "sessions.cash_transactions", {"session_id": session_id, "count": len(body.items)})
     return {"message": "ok"}
 
+
 @router.post("/{session_id}/run-validation", response_model=ValidationRunResponse)
 def run_validation_endpoint(session_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     s = db.query(ValidationSession).filter(ValidationSession.id == session_id, ValidationSession.user_id == user.id).first()
     if not s:
         raise HTTPException(status_code=404, detail="Session not found")
+
+    # -------------------------------------------------------------------
+    # TAHAP A: Rekonsiliasi K.Debit PDF vs mutasi bank OCR (exact 1-ke-1)
+    # -------------------------------------------------------------------
+    pdf_report = db.query(PdfReport).filter(PdfReport.session_id == session_id).first()
+    pdf_debit_items = []
+    if pdf_report and pdf_report.totals_json:
+        pdf_debit_items = pdf_report.totals_json.get("debit_items_breakdown") or []
+
+    all_ocr_entries = db.query(TransferEntry).filter(
+        TransferEntry.session_id == session_id,
+        TransferEntry.tx_type == "CR",
+    ).all()
+
+    # Dedup baris OCR yang keparse dobel (bug WhatsApp compression artifact dsb).
+    cleaned_ocr_items = []
+    seen_signatures = set()
+    for entry in all_ocr_entries:
+        nama_ocr = (entry.name or "UNKNOWN").strip().upper()
+        signature = (nama_ocr, entry.amount)
+        if signature in seen_signatures:
+            continue
+        seen_signatures.add(signature)
+        cleaned_ocr_items.append({"id": entry.id, "nama": nama_ocr, "nominal": entry.amount, "matched": False})
+
+    for pdf_item in pdf_debit_items:
+        pdf_nominal = clean_money_value(pdf_item.get("nominal", 0))
+        for ocr_item in cleaned_ocr_items:
+            if not ocr_item["matched"] and ocr_item["nominal"] == pdf_nominal:
+                ocr_item["matched"] = True
+                break
+
+    surplus_ocr_items = [i for i in cleaned_ocr_items if not i["matched"]]
+    surplus_ocr_items.sort(key=lambda x: x["nominal"])
+
+    # -------------------------------------------------------------------
+    # TAHAP B: Pelunasan piutang OUTSTANDING, HANYA exact match 1-ke-1.
+    # Kalau nominal exact ketemu lebih dari satu kandidat piutang, JANGAN
+    # auto-lunasin -- ambigu, biarkan tetap OUTSTANDING untuk dipilih
+    # manual di frontend. Ini mencegah salah tempel piutang orang lain.
+    # -------------------------------------------------------------------
+
+    surplus_riil_items = []  # <-- 1. PERBAIKAN: Wadah bersih untuk sisa OCR agar dilempar ke UI
+    for ocr_item in surplus_ocr_items:
+        candidates = db.query(CreditEntry).filter(
+            CreditEntry.status == "OUTSTANDING",
+            CreditEntry.sisa == ocr_item["nominal"],
+        ).all()
+
+        if len(candidates) != 1:
+            # 0 kandidat -> surplus riil, biarkan.
+            # >1 kandidat -> ambigu, biarkan semua tetap OUTSTANDING.
+            #penambahan
+            # 0 atau >1 kandidat -> Masuk ke Isolasi Surplus Riil untuk dashboard UI manual
+            surplus_riil_items.append({
+                "nama": ocr_item["nama"],
+                "nominal": ocr_item["nominal"],
+                "keterangan": "Dana mutasi tidak dikenal / Ambigu (Isolasi Surplus)"
+            })
+            continue
+
+        credit = candidates[0]
+        credit.status = "LUNAS"
+        credit.sisa = 0
+        credit.keterangan = f"Lunas Otomatis (1-ke-1) via Transfer Bank {ocr_item['nama']} Rp {ocr_item['nominal']:,}"
+
+        payment = CreditPayment(
+            credit_entry_id=credit.id,
+            session_id=session_id,
+            amount=ocr_item["nominal"],
+            method="TRANSFER",
+            paid_at=datetime.utcnow(),
+            note=f"Auto-matched via Exact Pelunasan OCR: {ocr_item['nama']}",
+        )
+        db.add(payment)
+        ocr_item["matched"] = True
+
+    db.commit()
+
+    # -------------------------------------------------------------------
+    # TAHAP C: sisanya (surplus riil / kombinasi ambigu) dibiarkan murni --
+    # tidak ada auto-combo/subset-sum. Diselesaikan manual di frontend.
+    # -------------------------------------------------------------------
+
     vr = run_validation(db, session_id)
+    #perubahan
+    # db.execute(table_text("DELETE FROM credit_entries WHERE nama_debitur = 'Tanpa Nama'"))
+    # db.commit()
+
     s.status = "VALIDATED"
     db.commit()
 
@@ -185,11 +276,15 @@ def run_validation_endpoint(session_id: int, db: Session = Depends(get_db), user
         debit_pdf=vr.debit_pdf,
         debit_ss=vr.debit_ss,
         tunai_pdf=vr.tunai_pdf,
-        tunai_input_net=vr.tunai_input_net,  # sementara masih boleh
+        tunai_input_net=vr.tunai_input_net,
         debit_diff=vr.debit_diff,
         tunai_diff=vr.tunai_diff,
-        is_valid=vr.is_valid
+        is_valid=vr.is_valid,
+        debit_diff_setelah_piutang=vr.debit_diff_setelah_piutang,
+        surplus_riil=surplus_riil_items  # <-- PASTIKAN INI IKUT DIKIRIM KE FRONTEND
     )
+
+
 @router.get("/{session_id}", response_model=SessionDetailResponse)
 def session_detail(session_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     s = db.query(ValidationSession).filter(ValidationSession.id == session_id, ValidationSession.user_id == user.id).first()
@@ -201,6 +296,7 @@ def session_detail(session_id: int, db: Session = Depends(get_db), user: User = 
 
     transfer_sum = compute_transfer_sum(db, session_id)
     cash_physical = compute_cash_physical(db, session_id)
+    credits = db.query(CreditEntry).filter(CreditEntry.session_id_asal == session_id).all()
 
     session_resp = SessionResponse(id=s.id, report_date=str(s.report_date), status=s.status, created_at=str(s.created_at))
     vresp = None
@@ -209,15 +305,40 @@ def session_detail(session_id: int, db: Session = Depends(get_db), user: User = 
             debit_pdf=vr.debit_pdf, debit_ss=vr.debit_ss,
             tunai_pdf=vr.tunai_pdf, tunai_input_net=vr.tunai_input_net,
             debit_diff=vr.debit_diff, tunai_diff=vr.tunai_diff,
-            is_valid=vr.is_valid
+            is_valid=vr.is_valid,
+            debit_diff_setelah_piutang=vr.debit_diff_setelah_piutang,
         )
 
     return SessionDetailResponse(
-    session=session_resp,
-    pdf_totals=(pdf.totals_json if pdf else None),
-    transfer_sum=transfer_sum,
-    cash_net=cash_physical,
-    validation=vresp
-)
+        session=session_resp,
+        pdf_totals=(pdf.totals_json if pdf else None),
+        transfer_sum=transfer_sum,
+        cash_net=cash_physical,
+        validation=vresp,
+        credits=credits,
+    )
 
-    return {"OK_NEW_HANDLER": True, "items": saved}
+
+@router.delete("/{session_id}")
+def delete_session(session_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    session_obj = db.query(ValidationSession).filter(ValidationSession.id == session_id).first()
+    if not session_obj:
+        raise HTTPException(status_code=404, detail="Sesi tidak ditemukan")
+
+    db.query(TransferEntry).filter(TransferEntry.session_id == session_id).delete(synchronize_session=False)
+    db.query(TransferImage).filter(TransferImage.session_id == session_id).delete(synchronize_session=False)
+    db.query(PdfReport).filter(PdfReport.session_id == session_id).delete(synchronize_session=False)
+    db.query(CashTransaction).filter(CashTransaction.session_id == session_id).delete(synchronize_session=False)
+    db.query(ValidationResult).filter(ValidationResult.session_id == session_id).delete(synchronize_session=False)
+
+    entries = db.query(CreditEntry).filter(CreditEntry.session_id_asal == session_id).all()
+    entry_ids = [e.id for e in entries]
+    if entry_ids:
+        db.query(CreditPayment).filter(CreditPayment.credit_entry_id.in_(entry_ids)).delete(synchronize_session=False)
+
+    db.query(CreditEntry).filter(CreditEntry.session_id_asal == session_id).delete(synchronize_session=False)
+
+    db.delete(session_obj)
+    db.commit()
+
+    return {"status": "success", "detail": f"Sesi #{session_id} berhasil dibersihkan total."}

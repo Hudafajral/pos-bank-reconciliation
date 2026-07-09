@@ -3,7 +3,7 @@
 
   const SESSION_ID = document.querySelector("main.main").dataset.sessionId;
 
-  /* ---------------- Ringkasan sesi ---------------- */
+  /* ---------------- Ringkasan Sesi ---------------- */
   async function loadSummary() {
     const loading = document.getElementById("summary-loading");
     const grid = document.getElementById("summary-grid");
@@ -19,7 +19,29 @@
     const pdfTotalsBox = document.getElementById("pdf-totals-box");
     if (data.pdf_totals && Object.keys(data.pdf_totals).length) {
       document.getElementById("pdf-totals-tbody").innerHTML = Object.entries(data.pdf_totals)
-        .map(([k, v]) => `<tr><td>${k}</td><td>${typeof v === "number" ? formatMoney(v) : v}</td></tr>`)
+        .map(([k, v]) => {
+          // debit_items_breakdown adalah array of objects (bukan angka tunggal),
+          // jadi harus dirender sebagai tabel nested -- kalau dipaksa ${v} biasa,
+          // JS manggil toString() ke tiap object dan hasilnya jadi literal
+          // "[object Object],[object Object],..." (bug yang kemarin muncul).
+          if (Array.isArray(v)) {
+            if (v.length === 0) {
+              return `<tr><td>${k}</td><td class="muted">(kosong)</td></tr>`;
+            }
+            const rows = v
+              .map((item) => `<tr><td>${item.pelanggan ?? "-"}</td><td>${formatMoney(item.nominal ?? 0)}</td></tr>`)
+              .join("");
+            return `<tr><td>${k}</td><td>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Pelanggan</th><th>Nominal</th></tr></thead>
+                  <tbody>${rows}</tbody>
+                </table>
+              </div>
+            </td></tr>`;
+          }
+          return `<tr><td>${k}</td><td>${typeof v === "number" ? formatMoney(v) : v}</td></tr>`;
+        })
         .join("");
       pdfTotalsBox.classList.remove("hidden");
     } else {
@@ -73,7 +95,7 @@
     document.getElementById("pdf-result").classList.remove("hidden");
 
     loadSummary();
-    loadCredits();
+    loadCredits(); // Me-reload otomatis data kredit baru setelah upload
   });
 
   /* ---------------- Upload Transfers ---------------- */
@@ -126,7 +148,7 @@
     loadSummary();
   });
 
-  /* ---------------- Cash Transactions ---------------- */
+  /* ---------------- Transaksi Kas Manual ---------------- */
   const cashTbody = document.getElementById("cash-tbody");
   const cashAlert = document.getElementById("cash-alert");
 
@@ -148,7 +170,7 @@
   }
 
   document.getElementById("cash-add-row").addEventListener("click", () => addCashRow());
-  addCashRow(); // baris awal biar user langsung bisa isi
+  addCashRow(); 
 
   document.getElementById("cash-save-btn").addEventListener("click", async () => {
     clearAlert(cashAlert);
@@ -172,7 +194,8 @@
     loadSummary();
   });
 
-  /* ---------------- Run Validation ---------------- */
+  
+ /* ---------------- Jalankan Validasi & Perhitungan Lebih ---------------- */
   const validationAlert = document.getElementById("validation-alert");
   const runBtn = document.getElementById("run-validation-btn");
 
@@ -198,15 +221,106 @@
     document.getElementById("v-tunai-input").textContent = formatMoney(data.tunai_input_net);
     document.getElementById("v-tunai-diff").textContent = formatMoney(data.tunai_diff);
 
+    // 🌟 Hitung Sisa Debit Lebih (Jika hasil screenshot melebihi tuntutan PDF)
+    const sisaLebih = data.debit_ss > data.debit_pdf ? (data.debit_ss - data.debit_pdf) : 0;
+    document.getElementById("v-debit-lebih").textContent = formatMoney(sisaLebih);
+
     const badge = document.getElementById("v-is-valid");
     badge.textContent = data.is_valid ? "VALID" : "TIDAK VALID";
     badge.className = "badge " + (data.is_valid ? "badge-ok" : "badge-bad");
 
     document.getElementById("validation-result").classList.remove("hidden");
     loadSummary();
+    loadCredits(); 
   });
 
-  /* ---------------- Credit summary & debtors ---------------- */
+  /* ---------------- Modal Intervensi Manual (Debit / Cash) ---------------- */
+  const adjModal = document.getElementById("adjustment-modal");
+  const adjForm = document.getElementById("adj-form");
+  const adjAlert = document.getElementById("adj-alert");
+  const adjModeSelect = document.getElementById("adj-mode");
+  const adjCreditContainer = document.getElementById("adj-credit-select-container");
+
+  // Aksi tombol edit di Selisih Debit
+  document.getElementById("adjust-debit-btn").addEventListener("click", () => openAdjustmentModal("DEBIT"));
+  // Aksi tombol edit di Selisih Tunai
+  document.getElementById("adjust-cash-btn").addEventListener("click", () => openAdjustmentModal("CASH"));
+
+  async function openAdjustmentModal(type) {
+    document.getElementById("adj-type").value = type;
+    document.getElementById("adj-modal-title").textContent = `Penyesuaian Manual — Selisih ${type}`;
+    document.getElementById("adj-amount").value = "";
+    document.getElementById("adj-note").value = "";
+    clearAlert(adjAlert);
+
+    if (type === "CASH") {
+      // Selisih cash hanya boleh di-override nominal langsung
+      adjModeSelect.value = "NOMINAL";
+      document.getElementById("adj-mode-container").classList.add("hidden");
+      adjCreditContainer.classList.add("hidden");
+    } else {
+      // Selisih debit bisa pilih potong credit piutang atau input nominal bebas
+      document.getElementById("adj-mode-container").classList.remove("hidden");
+      adjModeSelect.value = "CREDIT_ENTRY";
+      
+      // Ambil opsi piutang yang outstanding untuk dimasukkan ke dropdown select
+      const { ok, data } = await apiJson(`/credits/by-session/${SESSION_ID}`);
+      if (ok && data) {
+        const activeCredits = data.filter(e => e.status == "OUTSTANDING" && e.nama_debitur !== null);
+        document.getElementById("adj-credit-id").innerHTML = activeCredits
+          .map(e => `<option value="${e.id}">${e.nama_debitur} (Sisa: ${formatMoney(e.sisa)})</option>`)
+          .join("") || '<option value="">-- Tidak ada piutang aktif --</option>';
+      }
+      adjCreditContainer.classList.remove("hidden");
+    }
+
+    adjModal.classList.remove("hidden");
+  }
+
+  adjModeSelect.addEventListener("change", (e) => {
+    if (e.target.value === "CREDIT_ENTRY") {
+      adjCreditContainer.classList.remove("hidden");
+    } else {
+      adjCreditContainer.classList.add("hidden");
+    }
+  });
+
+  document.getElementById("adj-modal-close").addEventListener("click", () => adjModal.classList.add("hidden"));
+
+  adjForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    clearAlert(adjAlert);
+
+    const type = document.getElementById("adj-type").value;
+    const mode = adjModeSelect.value;
+    const amount = Number(document.getElementById("adj-amount").value);
+    const creditEntryId = document.getElementById("adj-credit-id").value;
+    const note = document.getElementById("adj-note").value;
+
+    const { ok, data } = await apiJson(`/sessions/${SESSION_ID}/adjust-manual`, {
+      method: "POST",
+      json: {
+        adjustment_type: type,
+        mode: mode,
+        amount: amount,
+        credit_entry_id: mode === "CREDIT_ENTRY" ? Number(creditEntryId) : null,
+        note: note
+      }
+    });
+
+    if (!ok) {
+      showAlert(adjAlert, (data && data.detail) || "Gagal menerapkan penyesuaian.");
+      return;
+    }
+
+    adjModal.classList.add("hidden");
+    // Refresh semua data widget dan tabel setelah berhasil override manual
+    loadSummary();
+    loadCredits();
+    document.getElementById("run-validation-btn").click(); // Trigger simulasi hitung ulang status validasi
+  });
+
+ /* ---------------- Ringkasan Kredit / Piutang (SISTEM BARU) ---------------- */
   const creditLoading = document.getElementById("credit-loading");
   const creditList = document.getElementById("credit-list");
   const creditEmpty = document.getElementById("credit-empty");
@@ -216,7 +330,7 @@
     creditList.innerHTML = "";
     creditEmpty.classList.add("hidden");
 
-    const { ok, data } = await apiJson(`/credits/by-date?session_id=${SESSION_ID}`);
+    let { ok, data } = await apiJson(`/credits/by-session/${SESSION_ID}`);
     creditLoading.classList.add("hidden");
 
     if (!ok || !data || data.length === 0) {
@@ -224,91 +338,95 @@
       return;
     }
 
-    creditList.innerHTML = data
-      .map(
-        (c) => `
-      <div class="accordion-item" data-credit-id="${c.id}">
+    // 👉 1. FILTER: Buang data yang namanya 'null' atau tidak valid dari list tabel
+    data = data.filter(entry => entry.nama_debitur !== null && entry.nama_debitur !== "null");
+
+    if (data.length === 0) {
+      creditEmpty.classList.remove("hidden");
+      return;
+    }
+
+    // 👉 2. HITUNG TOTAL: Sekarang total hanya menghitung piutang riil yang asli dari PDF
+    const totalAmount = data.reduce((sum, entry) => sum + (entry.nominal_awal || 0), 0);
+    const labelSesi = data[0].keterangan || "Auto-parsed via Simple Credit Matcher";
+
+    creditList.innerHTML = `
+      <div class="accordion-item open" id="credit-accordion-session">
         <div class="accordion-head">
-          <span>${c.date} — ${formatMoney(c.total_amount)} ${c.note ? `<span class="muted">(${c.note})</span>` : ""}</span>
+          <span><strong>Sesi #${SESSION_ID} — ${formatMoney(totalAmount)}</strong> <span class="muted">(${labelSesi})</span></span>
           <span class="chevron">▾</span>
         </div>
         <div class="accordion-body">
-          <div class="muted debtors-loading">Memuat piutang...</div>
-          <div class="table-wrap debtors-table hidden">
-            <table><thead><tr><th>Nama</th><th>Jumlah</th><th>Status</th><th></th></tr></thead>
-            <tbody></tbody></table>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Nama Debitur</th>
+                  <th>Keterangan / Sesi</th>
+                  <th>Nominal Awal</th>
+                  <th>Sisa Piutang</th>
+                  <th>Status</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="credit-entries-tbody"></tbody>
+            </table>
           </div>
         </div>
-      </div>`
-      )
-      .join("");
+      </div>
+    `;
 
-    creditList.querySelectorAll(".accordion-item").forEach((item) => {
-      const head = item.querySelector(".accordion-head");
-      head.addEventListener("click", async () => {
-        const wasOpen = item.classList.contains("open");
-        creditList.querySelectorAll(".accordion-item").forEach((i) => i.classList.remove("open"));
-        if (wasOpen) return;
-        item.classList.add("open");
+    const tbody = document.getElementById("credit-entries-tbody");
 
-        const debtorsTable = item.querySelector(".debtors-table");
-        const debtorsLoading = item.querySelector(".debtors-loading");
-        if (debtorsTable.dataset.loaded === "1") return;
+    // Di bawah ini otomatis hanya me-render data yang sudah bersih dari 'null'
+    tbody.innerHTML = data
+      .map((entry) => {
+        const statusTeks = entry.status;
+        
+        let badgeKelas = "badge-belum";
+        if (statusTeks === "LUNAS") badgeKelas = "badge-lunas";
+        if (statusTeks === "PARTIAL") badgeKelas = "badge-belum"; 
 
-        const creditId = item.dataset.creditId;
-        const { ok, data: debtors } = await apiJson(`/credits/${creditId}/debtors`);
-        debtorsLoading.classList.add("hidden");
-        if (!ok) return;
+        const tombolBayar = (statusTeks === "LUNAS") 
+          ? "" 
+          : `<button class="btn btn-sm btn-accent pay-btn" data-name="${entry.nama_debitur}" data-id="${entry.id}">Bayar</button>`;
 
-        // === GANTI TOTAL MENJADI INI ===
-        debtorsTable.querySelector("tbody").innerHTML = debtors
-          .map((d) => {
-            // 1. Cek secara paksa apakah nama mengandung kata UMUM atau CASH
-            const isUmumCash = d.name.toLowerCase().includes("umum") || d.name.toLowerCase().includes("cash");
-            
-            // 2. Jika iya, paksa statusnya jadi BELUM_LUNAS dan pakai kelas CSS warna kuning (badge-belum)
-            const statusTeks = isUmumCash ? "BELUM_LUNAS" : d.status;
-            const badgeKelas = (statusTeks === "LUNAS") ? "badge-lunas" : "badge-belum";
-            
-            // 3. Jika statusnya bukan LUNAS (termasuk UMUM/CASH yang kita paksa), munculkan tombol Bayar
-            const tombolBayar = (statusTeks === "LUNAS") 
-              ? "" 
-              : `<button class="btn btn-sm btn-accent pay-btn" data-name="${d.name}" data-id="${d.id}">Bayar</button>`;
-
-            return `
-          <tr data-debtor-id="${d.id}">
-            <td>${d.name}</td>
-            <td>${formatMoney(d.amount)}</td>
+        return `
+          <tr data-entry-id="${entry.id}">
+            <td><strong>${entry.nama_debitur}</strong></td>
+            <td><span class="muted">${entry.keterangan || "-"}</span></td>
+            <td>${formatMoney(entry.nominal_awal)}</td>
+            <td><span style="color: var(--danger); font-weight: bold;">${formatMoney(entry.sisa)}</span></td>
             <td><span class="badge ${badgeKelas}">${statusTeks}</span></td>
             <td>${tombolBayar}</td>
-          </tr>`;
-          })
-          .join("");
+          </tr>
+        `;
+      })
+      .join("");
 
-        debtorsTable.dataset.loaded = "1";
-        debtorsTable.classList.remove("hidden");
+    const head = document.querySelector(".accordion-head");
+    head.addEventListener("click", () => {
+      document.getElementById("credit-accordion-session").classList.toggle("open");
+    });
 
-        debtorsTable.querySelectorAll(".pay-btn").forEach((btn) => {
-          btn.addEventListener("click", () => openPayModal(btn.dataset.id, btn.dataset.name, creditId));
-        });
-      });
+    tbody.querySelectorAll(".pay-btn").forEach((btn) => {
+      btn.addEventListener("click", () => openPayModal(btn.dataset.id, btn.dataset.name));
     });
   }
-
-  /* ---------------- Pay debtor modal ---------------- */
+  /* ---------------- Modal Pembayaran Piutang Manual ---------------- */
   const payModal = document.getElementById("pay-modal");
   const payForm = document.getElementById("pay-form");
   const payAlert = document.getElementById("pay-alert");
-  let activeCreditId = null;
 
-  function openPayModal(debtorId, name, creditId) {
-    activeCreditId = creditId;
-    document.getElementById("pay-debtor-id").value = debtorId;
+  function openPayModal(entryId, name) {
+    document.getElementById("pay-debtor-id").value = entryId;
     document.getElementById("pay-debtor-name").value = name;
     document.getElementById("pay-amount").value = "";
+    
     const now = new Date();
     now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
     document.getElementById("pay-datetime").value = now.toISOString().slice(0, 16);
+    
     clearAlert(payAlert);
     payModal.classList.remove("hidden");
   }
@@ -322,15 +440,19 @@
     e.preventDefault();
     clearAlert(payAlert);
 
-    const debtorId = document.getElementById("pay-debtor-id").value;
-    const method = document.getElementById("pay-method").value;
+    const entryId = document.getElementById("pay-debtor-id").value;
     const amount = Number(document.getElementById("pay-amount").value);
-    const paidAtRaw = document.getElementById("pay-datetime").value; // "YYYY-MM-DDTHH:MM"
+    const paidAtRaw = document.getElementById("pay-datetime").value; 
     const paid_at = paidAtRaw.length === 16 ? paidAtRaw + ":00" : paidAtRaw;
 
-    const { ok, data } = await apiJson(`/credits/debtors/${debtorId}/pay`, {
+    // Menembak endpoint backend baru: /credits/{entry_id}/pay-manual
+    const { ok, data } = await apiJson(`/credits/${entryId}/pay-manual`, {
       method: "POST",
-      json: { method, amount, paid_at },
+      json: { 
+        amount: amount, 
+        paid_at: paid_at, 
+        note: "Setoran tunai via kas laci" 
+      },
     });
 
     if (!ok) {
@@ -339,11 +461,11 @@
     }
 
     payModal.classList.add("hidden");
-    // reset cache supaya baris debtor di-refresh
-    document.querySelectorAll(".debtors-table").forEach((t) => (t.dataset.loaded = ""));
     loadCredits();
+    loadSummary();
   });
 
+  // Jalankan fungsi awal saat halaman dimuat
   loadSummary();
   loadCredits();
   window.loadCredits = loadCredits;

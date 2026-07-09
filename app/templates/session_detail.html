@@ -100,10 +100,24 @@
           <div class="card-grid">
             <div class="stat"><div class="value" id="v-debit-pdf">-</div><div class="label">Debit (PDF)</div></div>
             <div class="stat"><div class="value" id="v-debit-ss">-</div><div class="label">Debit (Screenshot)</div></div>
-            <div class="stat"><div class="value" id="v-debit-diff">-</div><div class="label">Selisih Debit</div></div>
+            <div class="stat">
+              <div class="value" id="v-debit-diff">-</div>
+              <div class="label">Selisih Debit <button class="btn btn-sm btn-ghost" id="adjust-debit-btn">✏️ Adjust</button></div>
+            </div>
+            <div class="stat">
+              <div class="value" id="v-debit-lebih" style="color: var(--primary)">Rp 0</div>
+              <div class="label">Sisa Debit Lebih</div>
+            </div>
+            <div class="stat">
+              <div class="value" id="v-debit-diff-final">-</div>
+              <div class="label">Selisih Debit (Setelah Piutang)</div>
+            </div>
             <div class="stat"><div class="value" id="v-tunai-pdf">-</div><div class="label">Tunai (PDF)</div></div>
             <div class="stat"><div class="value" id="v-tunai-input">-</div><div class="label">Tunai (Input)</div></div>
-            <div class="stat"><div class="value" id="v-tunai-diff">-</div><div class="label">Selisih Tunai</div></div>
+            <div class="stat">
+              <div class="value" id="v-tunai-diff">-</div>
+              <div class="label">Selisih Tunai <button class="btn btn-sm btn-ghost" id="adjust-cash-btn">✏️ Adjust</button></div>
+            </div>
           </div>
           <p style="margin-top:.75rem">Hasil akhir: <span id="v-is-valid" class="badge">-</span></p>
         </div>
@@ -149,6 +163,45 @@
           <input type="datetime-local" id="pay-datetime" required />
         </div>
         <button type="submit" class="btn btn-primary" style="width:100%">Simpan Pembayaran</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="adjustment-modal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="adj-modal-title">Penyesuaian Manual</h3>
+        <button class="btn btn-ghost btn-sm" id="adj-modal-close">✕</button>
+      </div>
+      <div id="adj-alert"></div>
+      <form id="adj-form">
+        <input type="hidden" id="adj-type" />
+        
+        <div class="field" id="adj-mode-container">
+          <label for="adj-mode">Cara Penyesuaian</label>
+          <select id="adj-mode">
+            <option value="CREDIT_ENTRY">Pilih & Potong dari Data Credit (Piutang)</option>
+            <option value="NOMINAL">Input Nominal Override Manual</option>
+          </select>
+        </div>
+
+        <div class="field hidden" id="adj-credit-select-container">
+          <label for="adj-credit-id">Pilih Piutang Debitur Active</label>
+          <select id="adj-credit-id">
+            </select>
+        </div>
+
+        <div class="field">
+          <label for="adj-amount">Nominal Penyesuaian</label>
+          <input type="number" id="adj-amount" min="1" required />
+        </div>
+
+        <div class="field">
+          <label for="adj-note">Catatan / Alasan</label>
+          <input type="text" id="adj-note" placeholder="Contoh: Dibulatkan admin / potong utang" required />
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width:100%">Terapkan Penyesuaian</button>
       </form>
     </div>
   </div>
