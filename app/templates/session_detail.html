@@ -19,7 +19,6 @@
         <span id="session-status-badge" class="badge">-</span>
       </div>
 
-      <!-- Ringkasan -->
       <div class="card">
         <h3>Ringkasan</h3>
         <div id="summary-loading" class="muted">Memuat ringkasan...</div>
@@ -36,7 +35,6 @@
         </div>
       </div>
 
-      <!-- Upload PDF -->
       <div class="card">
         <h3>1. Upload PDF Laporan Kas</h3>
         <p>Sistem akan mengekstrak total & ringkasan kredit secara otomatis dari PDF.</p>
@@ -57,7 +55,6 @@
         </div>
       </div>
 
-      <!-- Upload Transfers -->
       <div class="card">
         <h3>2. Upload Bukti Transfer</h3>
         <p>Bisa unggah beberapa gambar sekaligus (mutasi BCA). Diproses via OCR otomatis.</p>
@@ -74,7 +71,6 @@
         <div id="transfer-results"></div>
       </div>
 
-      <!-- Cash Transactions -->
       <div class="card">
         <h3>3. Transaksi Kas Manual</h3>
         <p>Catat setoran ke brankas (SAFE_IN) dan pengeluaran dari laci kasir (DRAWER_OUT). Menyimpan akan menggantikan seluruh data sebelumnya untuk sesi ini.</p>
@@ -91,7 +87,6 @@
         </div>
       </div>
 
-      <!-- Validation -->
       <div class="card">
         <h3>4. Jalankan Validasi</h3>
         <div id="validation-alert"></div>
@@ -109,7 +104,7 @@
               <div class="label">Sisa Debit Lebih</div>
             </div>
             <div class="stat">
-              <div class="value" id="v-debit-diff-final">-</div>
+              <div class="value" id="v-debit-diff-setelah-piutang">-</div>
               <div class="label">Selisih Debit (Setelah Piutang)</div>
             </div>
             <div class="stat"><div class="value" id="v-tunai-pdf">-</div><div class="label">Tunai (PDF)</div></div>
@@ -123,7 +118,6 @@
         </div>
       </div>
 
-      <!-- Credit summary -->
       <div class="card">
         <h3>5. Ringkasan Kredit / Piutang</h3>
         <div id="credit-loading" class="muted">Memuat ringkasan kredit...</div>
@@ -133,7 +127,6 @@
     </main>
   </div>
 
-  <!-- Pay debtor modal -->
   <div id="pay-modal" class="modal-backdrop hidden">
     <div class="modal">
       <div class="modal-header">

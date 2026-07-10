@@ -23,8 +23,9 @@
 #     status: str
 
 from pydantic import BaseModel, field_validator
-from typing import Optional
+from typing import Optional, Literal
 from datetime import datetime
+from typing import Literal
 
 
 class CreditPaymentOut(BaseModel):
@@ -34,6 +35,8 @@ class CreditPaymentOut(BaseModel):
     paid_at: datetime
     note: Optional[str] = None
     session_id: Optional[int] = None
+    method: Literal["CASH", "DEBIT"]
+    session_id: int | None = None
 
     class Config:
         from_attributes = True
@@ -73,6 +76,10 @@ class PayManualRequest(BaseModel):
     paid_at: str  # ISO string
     note: Optional[str] = None
 
+    # Metode pembayaran manual dari frontend.
+    method: Literal["CASH", "DEBIT"]
+    session_id: Optional[int] = None
+
     @field_validator("amount")
     @classmethod
     def amount_must_be_positive(cls, v):
@@ -80,8 +87,8 @@ class PayManualRequest(BaseModel):
             raise ValueError("amount must be > 0")
         return v
 
-
 class PayManualResponse(BaseModel):
     credit_entry_id: int
     sisa: int
     status: str
+

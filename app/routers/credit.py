@@ -67,6 +67,7 @@ from app.schemas.credit import (
     CreditEntryUpdate, PayManualRequest, PayManualResponse,
 )
 from app.services.credit_service import bayar_manual
+from app.routers.session import run_validation_endpoint # Import endpoint validasi
 from app.services.audit_service import log_action
 
 router = APIRouter(prefix="/credits", tags=["credits"])
@@ -145,14 +146,24 @@ def pay_manual(
     except Exception:
         raise HTTPException(status_code=400, detail="paid_at must be ISO datetime")
 
-    result = bayar_manual(db, entry_id, body.amount, paid_at, body.note)
-
+    result = bayar_manual(
+        db=db,
+        entry_id=entry_id,
+        amount=body.amount,
+        paid_at=paid_at,
+        note=body.note,
+        method=body.method,
+        payment_session_id=body.session_id,
+    )
+   
     if result is None:
         raise HTTPException(status_code=404, detail="Credit entry not found")
     if result == "ALREADY_LUNAS":
         raise HTTPException(status_code=400, detail="Entry ini sudah lunas")
     if result == "AMOUNT_EXCEEDS_SISA":
         raise HTTPException(status_code=400, detail="Jumlah bayar melebihi sisa piutang")
+    
+    # run_validation_endpoint(result.session_id_asal, db, user)
 
     log_action(db, user.id, "credits.pay_manual", {
         "entry_id": entry_id, "amount": body.amount, "note": body.note,

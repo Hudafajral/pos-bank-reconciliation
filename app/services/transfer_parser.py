@@ -9,6 +9,7 @@
 import re
 from typing import List, Dict, Optional
 from app.utils.money import parse_idr_to_int
+from datetime import datetime
 
 DATE_RE = re.compile(r"^\d{1,2}/\d{1,2}/\d{4}$")
 AMOUNT_RE = re.compile(r"^\d[\d\.,]*$")
@@ -105,6 +106,18 @@ def parse_bca_mutasi(text: str) -> List[Dict]:
             continue
 
         header = lines[i].upper()
+
+        # 🟢 TAMBAHKAN: Ekstraksi Tanggal dari header
+        # Mencari pola "09/07" atau "09-07" di dalam header
+        date_match = re.search(r"(\d{2})[/\-](\d{2})", header)
+        # parsed_date = datetime.utcnow() # Default ke hari ini
+        if date_match:
+            day = int(date_match.group(1))
+            month = int(date_match.group(2))
+            parsed_date = datetime(2026, month, day)
+        else:
+            parsed_date = datetime.utcnow()  # Default ke hari ini jika tidak ada tanggal
+
         u = header.upper()
         tx_type = "CR" if " CR" in u else ("DB" if (" DB" in u or " 08" in u or "0B" in u) else None)
 
@@ -165,6 +178,7 @@ def parse_bca_mutasi(text: str) -> List[Dict]:
 
         if amount:
             entry = {
+                "date": parsed_date,
                 "tx_type": tx_type,
                 "amount": int(amount),
                 "name": name,

@@ -24,3 +24,4 @@ class TransferEntry(Base):
     note = Column(String(255), nullable=True)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    tx_date = Column(DateTime, nullable=True)  # <-- TAMBAHKAN BARIS INI

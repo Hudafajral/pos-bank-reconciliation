@@ -42,7 +42,7 @@ def create_session(body: CreateSessionRequest, db: Session = Depends(get_db), us
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid date format (YYYY-MM-DD)")
 
-    s = ValidationSession(user_id=user.id, report_date=rd, status="DRAFT")
+    s = ValidationSession(user_id=user.id, report_date=rd, status="DRAFT", created_at=datetime.now())
     db.add(s)
     db.commit()
     db.refresh(s)
@@ -137,16 +137,22 @@ def upload_transfers(session_id: int, files: list[UploadFile] = File(...), db: S
                 amount=int(e.get("amount") or 0),
                 name=e.get("name"),
                 note=e.get("note"),
+                tx_date=e.get("date")  # <--- 🟢 TAMBAHKAN BARIS INI
             )
             db.add(te)
             db.flush()
             created_entries.append({
                 "id": te.id, "type": te.tx_type, "amount": te.amount,
                 "name": te.name, "note": te.note,
+                "date": str(te.tx_date) # Ikut sertakan di respon preview jika mau
             })
 
         db.commit()
         saved.append({"image_id": ti.id, "path": ti.file_path, "entries": created_entries})
+
+    s.status = "READY"
+    db.commit()
+
 
     log_action(db, user.id, "sessions.upload_transfers", {"session_id": session_id, "count": len(saved)})
     return {"items": saved}
@@ -168,6 +174,9 @@ def set_cash_transactions(session_id: int, body: CashTxRequest, db: Session = De
             raise HTTPException(status_code=400, detail="amount must be >= 0")
         ct = CashTransaction(session_id=session_id, type=it.type, amount=it.amount, note=it.note)
         db.add(ct)
+    
+
+    s.status = "READY"
     db.commit()
 
     log_action(db, user.id, "sessions.cash_transactions", {"session_id": session_id, "count": len(body.items)})
@@ -180,6 +189,54 @@ def run_validation_endpoint(session_id: int, db: Session = Depends(get_db), user
     if not s:
         raise HTTPException(status_code=404, detail="Session not found")
 
+        # Reset hasil auto-match OCR lama untuk sesi ini.
+    # Tujuannya agar tombol validasi aman dijalankan berkali-kali
+    # dan pembayaran tidak terhitung dua kali.
+    old_ocr_matches = (
+        db.query(CreditPayment)
+        .filter(
+            CreditPayment.session_id == session_id,
+            (
+                (CreditPayment.method == "OCR_MATCH")
+                |
+                (
+                    CreditPayment.note.like(
+                        "Auto-matched via Exact Pelunasan OCR:%"
+                    )
+                )
+            ),
+        )
+        .all()
+    )
+
+    for payment in old_ocr_matches:
+        credit = (
+            db.query(CreditEntry)
+            .filter(CreditEntry.id == payment.credit_entry_id)
+            .first()
+        )
+
+        if credit:
+            # Kembalikan nilai piutang sebelum dihitung ulang.
+            credit.sisa = min(
+                credit.nominal_awal,
+                credit.sisa + payment.amount,
+            )
+
+            if credit.sisa == credit.nominal_awal:
+                credit.status = "OUTSTANDING"
+            elif credit.sisa > 0:
+                credit.status = "PARTIAL"
+            else:
+                credit.status = "LUNAS"
+
+            if credit.sisa > 0:
+                credit.tanggal_lunas = None
+
+        db.delete(payment)
+
+    db.commit()
+    
     # -------------------------------------------------------------------
     # TAHAP A: Rekonsiliasi K.Debit PDF vs mutasi bank OCR (exact 1-ke-1)
     # -------------------------------------------------------------------
@@ -202,7 +259,7 @@ def run_validation_endpoint(session_id: int, db: Session = Depends(get_db), user
         if signature in seen_signatures:
             continue
         seen_signatures.add(signature)
-        cleaned_ocr_items.append({"id": entry.id, "nama": nama_ocr, "nominal": entry.amount, "matched": False})
+        cleaned_ocr_items.append({"id": entry.id, "nama": nama_ocr, "nominal": entry.amount, "matched": False, "tanggal_riil": entry.tx_date})
 
     for pdf_item in pdf_debit_items:
         pdf_nominal = clean_money_value(pdf_item.get("nominal", 0))
@@ -223,10 +280,30 @@ def run_validation_endpoint(session_id: int, db: Session = Depends(get_db), user
 
     surplus_riil_items = []  # <-- 1. PERBAIKAN: Wadah bersih untuk sisa OCR agar dilempar ke UI
     for ocr_item in surplus_ocr_items:
-        candidates = db.query(CreditEntry).filter(
-            CreditEntry.status == "OUTSTANDING",
-            CreditEntry.sisa == ocr_item["nominal"],
-        ).all()
+        candidates = (
+            db.query(CreditEntry)
+            .join(
+                ValidationSession,
+                ValidationSession.id == CreditEntry.session_id_asal,
+            )
+            .filter(
+                # Jangan mengambil kredit milik user lain.
+                ValidationSession.user_id == user.id,
+
+                # Kredit boleh berasal dari sesi sekarang
+                # atau sesi-sesi sebelumnya.
+                ValidationSession.report_date <= s.report_date,
+
+                # Kredit partial juga boleh dilunasi jika
+                # nominal mutasi sama dengan nilai sisanya.
+                CreditEntry.status.in_(["OUTSTANDING", "PARTIAL"]),
+
+                # Exact nominal match.
+                CreditEntry.sisa == ocr_item["nominal"],
+            )
+            .order_by(CreditEntry.tanggal_dibuat.asc())
+            .all()
+        )
 
         if len(candidates) != 1:
             # 0 kandidat -> surplus riil, biarkan.
@@ -243,15 +320,42 @@ def run_validation_endpoint(session_id: int, db: Session = Depends(get_db), user
         credit = candidates[0]
         credit.status = "LUNAS"
         credit.sisa = 0
-        credit.keterangan = f"Lunas Otomatis (1-ke-1) via Transfer Bank {ocr_item['nama']} Rp {ocr_item['nominal']:,}"
+        # tanggal_lunas_riil = ocr_item.get("date", datetime.utcnow())
+        # 1. Ambil dulu datanya dari ocr_item
+        tgl_lunas = ocr_item.get("tanggal_riil")
 
+        if not tgl_lunas:
+            tgl_lunas = datetime.now()
+        elif not isinstance(tgl_lunas, datetime):
+            tgl_lunas = datetime.combine(
+                tgl_lunas,
+                datetime.min.time(),
+            )
+
+        credit.tanggal_lunas = tgl_lunas # Simpan ke database
+        # credit.keterangan = f"Lunas via OCR CREDIT X MUTASI {ocr_item['nama']} pada {tgl_lunas.strftime('%d/%m %H:%M')}"
+        credit.keterangan = (
+            f"Lunas via OCR — Mutasi {ocr_item['nama']} tgl {tgl_lunas.strftime('%d/%m %H:%M') }"
+        )
         payment = CreditPayment(
             credit_entry_id=credit.id,
+
+            # Sesi tempat pembayaran ditemukan,
+            # bukan sesi asal piutang.
             session_id=session_id,
+
             amount=ocr_item["nominal"],
-            method="TRANSFER",
-            paid_at=datetime.utcnow(),
-            note=f"Auto-matched via Exact Pelunasan OCR: {ocr_item['nama']}",
+
+            # Bedakan pembayaran hasil OCR dari pembayaran manual.
+            method="OCR_MATCH",
+
+            paid_at=tgl_lunas,
+
+            note=(
+                "Auto-matched via Exact Pelunasan OCR: "
+                f"{ocr_item['nama']} "
+                f"tgl {tgl_lunas.strftime('%d/%m %H:%M')}"
+            ),
         )
         db.add(payment)
         ocr_item["matched"] = True
@@ -290,6 +394,9 @@ def session_detail(session_id: int, db: Session = Depends(get_db), user: User = 
     s = db.query(ValidationSession).filter(ValidationSession.id == session_id, ValidationSession.user_id == user.id).first()
     if not s:
         raise HTTPException(status_code=404, detail="Session not found")
+    
+    # from app.services.validation_service import run_validation
+    # run_validation(db, session_id=session_id)
 
     pdf = db.query(PdfReport).filter(PdfReport.session_id == session_id).first()
     vr = db.query(ValidationResult).filter(ValidationResult.session_id == session_id).first()

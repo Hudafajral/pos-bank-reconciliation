@@ -8,10 +8,11 @@ from app.models.validation_result import ValidationResult
 from app.models.transfer_entry import TransferEntry
 from app.models.credit import CreditEntry, CreditPayment
 from app.services.template_service import get_settings
-from app.services.credit_service import proses_selisih_debit
+from app.services.credit_service import proses_selisih_debit, undo_auto_match
 
 
 def compute_cash_physical(db: Session, session_id: int) -> int:
+    """Menghitung total uang tunai fisik yang ada di laci kasir."""
     items = (
         db.query(CashTransaction)
         .filter(CashTransaction.session_id == session_id)
@@ -22,59 +23,8 @@ def compute_cash_physical(db: Session, session_id: int) -> int:
     return safe_in + drawer_out
 
 
-# def compute_transfer_sum(db: Session, session_id: int) -> int:
-#     """
-#     Membaca mutasi bank masuk (CR), namun OTOMATIS MEMOTONG/MENGURANGI
-#     jika terdeteksi transaksi tersebut merupakan pembayaran utang pelanggan harian.
-#     """
-#     # Ambil semua data transfer masuk harian dari OCR screenshot bank
-#     all_transfers = (
-#         db.query(TransferEntry)
-#         .filter(TransferEntry.session_id == session_id)
-#         .filter(TransferEntry.tx_type == "CR")
-#         .all()
-#     )
-    
-#     total_omset_debit_hari_ini = 0
-    
-#     for transfer in all_transfers:
-#         # Cek apakah nominal transfer ocr cocok dengan utang piutang pelanggan yang belum lunas
-#         # Kita batasi pencarian di credit_summary yang berelasi dengan session harian ini
-#         piutang_cocok = (
-#             db.query(CreditDebtor)
-#             .join(CreditSummary)
-#             .filter(CreditSummary.session_id == session_id)
-#             .filter(CreditDebtor.amount == transfer.amount)
-#             .filter(CreditDebtor.status == "BELUM_LUNAS")
-#             .first()
-#         )
-        
-#         if piutang_cocok:
-#             # === LOGIKA UTANG BERKURANG SENDIRI (OTOMATIS) ===
-#             piutang_cocok.status = "LUNAS"
-            
-#             # Catat log history pembayarannya ke table payments
-#             payment_log = CreditPayment(
-#                 debtor_id=piutang_cocok.id,
-#                 paid_at=datetime.utcnow(),
-#                 method="DEBIT",
-#                 amount=transfer.amount
-#             )
-#             db.add(payment_log)
-            
-#             # KARENA INI BAYAR UTANG, MAKA JANGAN MASUKKAN KE OMEST DEBIT PENJUALAN HARI INI
-#             continue
-#         else:
-#             # Jika nominal tidak ada yang cocok di daftar utang piutang, berarti PENJUALAN BARU HARI INI
-#             total_omset_debit_hari_ini += transfer.amount
-            
-#     db.commit()
-#     return total_omset_debit_hari_ini
-
 def compute_transfer_sum(db: Session, session_id: int) -> int:
-    """Jumlah semua transfer masuk (CR) hari ini, tanpa filter apapun.
-    Matching ke SV Credit sudah ditangani terpisah di credit_service.py,
-    dijalankan terhadap debit_diff, bukan per-transfer di sini."""
+    """Menghitung total transaksi transfer masuk (Credit) dari mutasi bank."""
     all_transfers = (
         db.query(TransferEntry)
         .filter(TransferEntry.session_id == session_id)
@@ -84,9 +34,12 @@ def compute_transfer_sum(db: Session, session_id: int) -> int:
     return sum(t.amount for t in all_transfers)
 
 
-from app.services.credit_service import proses_selisih_debit
-
 def run_validation(db: Session, session_id: int) -> ValidationResult:
+    """Fungsi utama untuk memvalidasi penyeimbang antara mutasi bank, laporan PDF, dan piutang."""
+    # 1. RESET TRANSAKSI AUTO_MATCH LAMA AGAR HITUNGAN STERIL kembali
+    undo_auto_match(db, session_id=session_id)
+    db.commit()
+
     st = get_settings(db)
     tolerance = int(st.tolerance or 0)
 
@@ -102,10 +55,57 @@ def run_validation(db: Session, session_id: int) -> ValidationResult:
     debit_diff = debit_ss - debit_pdf
     tunai_diff = cash_physical - tunai_pdf
 
-    is_valid = (abs(debit_diff) <= tolerance) and (abs(tunai_diff) <= tolerance)
+    # 2. JALANKAN PROSES PENCARIAN OTOMATIS (SUBSET-SUM KECIL JIKA ADA)
+    # if debit_diff > 0:
+    #     proses_selisih_debit(db, session_id=session_id, selisih_debit=debit_diff)
+    #     db.commit()
+    #     db.expire_all()
 
-    # 👇 BARU: proses SV Credit dari selisih debit
-    hasil_credit = proses_selisih_debit(db, session_id=session_id, selisih_debit=debit_diff)
+    # =========================================================================
+    # KUNCI ABSOLUT: Ambil total pembayaran murni hasil pencocokan OCR (si 31.000)
+    # Kita cek yang metodenya AUTO_MATCH atau OCR_MATCH agar sinkron dengan router
+    # =========================================================================
+    # GANTI SEPERTI INI DI validation_service.py:
+    total_auto_match_murni = int(
+        (
+            db.query(
+                func.coalesce(
+                    func.sum(CreditPayment.amount),
+                    0,
+                )
+            )
+            .filter(
+                CreditPayment.session_id == session_id,
+
+                # Mendukung data baru dan data OCR lama
+                (
+                    (CreditPayment.method == "OCR_MATCH")
+                    |
+                    (
+                        CreditPayment.note.like(
+                            "Auto-matched via Exact Pelunasan OCR:%"
+                        )
+                    )
+                ),
+            )
+            .scalar()
+        )
+        or 0
+    )  
+
+    # Rumus otomatis & dinamis: Selisih Awal (497.000) - Hasil Match Otomatis Selisih
+    debit_diff_setelah_piutang = debit_diff - total_auto_match_murni
+
+    # Hitung pelunasan tunai manual (CASH) untuk balance laci kas fisik
+    total_pelunasan_masuk_tunai = (
+        db.query(func.sum(CreditPayment.amount))
+        .filter(
+            CreditPayment.session_id == session_id,
+            CreditPayment.method.in_(["CASH", "MANUAL_CASH", "MANUAL_TUNAI"])
+        )
+        .scalar() or 0
+    )
+    selisih_tunai_setelah_piutang = tunai_diff + total_pelunasan_masuk_tunai
 
     vr = db.query(ValidationResult).filter(ValidationResult.session_id == session_id).first()
     if not vr:
@@ -118,7 +118,9 @@ def run_validation(db: Session, session_id: int) -> ValidationResult:
     vr.tunai_input_net = cash_physical
     vr.debit_diff = debit_diff
     vr.tunai_diff = tunai_diff
-    vr.is_valid = is_valid
+    
+    vr.is_valid = (abs(debit_diff_setelah_piutang) <= tolerance) and (abs(selisih_tunai_setelah_piutang) <= tolerance)
+    vr.debit_diff_setelah_piutang = debit_diff_setelah_piutang
 
     db.commit()
     db.refresh(vr)
