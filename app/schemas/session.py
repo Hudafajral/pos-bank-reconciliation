@@ -37,7 +37,7 @@ class ValidationRunResponse(BaseModel):
     tunai_diff: int
     is_valid: bool
     # BARU: selisih debit final setelah piutang yang match otomatis dianggap lunas
-    debit_diff_setelah_piutang: int = 0
+    debit_diff_setelah_piutang: int 
 
 class SessionDetailResponse(BaseModel):
     session: SessionResponse

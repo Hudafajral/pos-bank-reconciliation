@@ -562,8 +562,38 @@
   const adjForm = document.getElementById("adj-form");
   const adjAlert = document.getElementById("adj-alert");
   const adjModeSelect = document.getElementById("adj-mode");
+
+  const adjModeContainer = document.getElementById(
+    "adj-mode-container"
+  );
+
   const adjCreditContainer = document.getElementById(
     "adj-credit-select-container"
+  );
+
+  const adjCreditMultiToggle = document.getElementById(
+    "adj-credit-multi-toggle"
+  );
+
+  const adjCreditMultiMenu = document.getElementById(
+    "adj-credit-multi-menu"
+  );
+
+  const adjCreditMultiLabel = document.getElementById(
+    "adj-credit-multi-label"
+  );
+
+  const adjCreditCheckboxList = document.getElementById(
+    "adj-credit-checkbox-list"
+  );
+
+  const adjCreditMultipleContainer = document.getElementById(
+    "adj-credit-multiple-container"
+  );
+
+  
+  const adjCreditIdSelect = document.getElementById(
+    "adj-credit-id"
   );
 
   document
@@ -580,6 +610,272 @@
       () => openAdjustmentModal("CASH")
     );
 
+  function setAdjustmentModeOptions(type) {
+    if (type === "CASH") {
+      adjModeSelect.innerHTML = `
+        <option value="CREDIT_ENTRIES">
+          Alokasikan ke Beberapa Piutang
+        </option>
+        <option value="NOMINAL">
+          Input Nominal Override Manual
+        </option>
+      `;
+
+      adjModeSelect.value = "CREDIT_ENTRIES";
+      return;
+    }
+
+    adjModeSelect.innerHTML = `
+      <option value="CREDIT_ENTRY">
+        Pilih Satu Piutang
+      </option>
+    `;
+
+    adjModeSelect.value = "CREDIT_ENTRY";
+  }
+
+  function updateAdjustmentModeUI() {
+    const type = document.getElementById(
+      "adj-type"
+    ).value;
+
+    const mode = adjModeSelect.value;
+
+    const multipleContainer = document.getElementById(
+      "adj-credit-multiple-container"
+    );
+
+    // Sembunyikan semua pilihan piutang terlebih dahulu.
+    adjCreditContainer.classList.add("hidden");
+    multipleContainer.classList.add("hidden");
+
+    // CASH ke beberapa piutang.
+    if (
+      type === "CASH" &&
+      mode === "CREDIT_ENTRIES"
+    ) {
+      multipleContainer.classList.remove("hidden");
+      return;
+    }
+
+    // DEBIT ke satu piutang.
+    if (
+      type === "DEBIT" &&
+      mode === "CREDIT_ENTRY"
+    ) {
+      adjCreditContainer.classList.remove("hidden");
+    }
+
+    // Mode NOMINAL tidak menampilkan pilihan piutang.
+  }
+
+  function getActiveCredits(data) {
+    if (!Array.isArray(data)) {
+      return [];
+    }
+
+    return data.filter(
+      (entry) =>
+        ["OUTSTANDING", "PARTIAL"].includes(
+          entry.status
+        ) &&
+        Number(entry.sisa || 0) > 0 &&
+        entry.nama_debitur !== null &&
+        entry.nama_debitur !== "null"
+    );
+  }
+
+  async function fetchActiveCredits() {
+    const { ok, data } = await apiJson(
+      `/sessions/${SESSION_ID}/available-credits`
+    );
+
+    if (!ok || !data) {
+      return {
+        ok: false,
+        credits: [],
+      };
+    }
+
+    return {
+      ok: true,
+      credits: getActiveCredits(data),
+    };
+  }
+
+  function renderSingleCreditOptions(credits) {
+    adjCreditIdSelect.innerHTML =
+      credits
+        .map(
+          (entry) => `
+            <option value="${entry.id}">
+              ${entry.nama_debitur}
+              (Sisa: ${formatMoney(entry.sisa)})
+            </option>
+          `
+        )
+        .join("") ||
+      `
+        <option value="">
+          -- Tidak ada piutang aktif --
+        </option>
+      `;
+  }
+
+  function renderMultipleCreditOptions(credits) {
+    adjCreditCheckboxList.innerHTML =
+      credits
+        .map(
+          (entry) => `
+            <label class="credit-checkbox-item">
+              <input
+                type="checkbox"
+                class="adj-credit-checkbox"
+                value="${entry.id}"
+              />
+
+              <span class="credit-checkbox-content">
+                <span class="credit-checkbox-name">
+                  ${entry.nama_debitur}
+                </span>
+
+                <span class="credit-checkbox-detail">
+                  Sisa ${formatMoney(entry.sisa)}
+                  — ${entry.status}
+                </span>
+              </span>
+            </label>
+          `
+        )
+        .join("") ||
+      `
+        <p class="muted credit-checkbox-empty">
+          Tidak ada piutang aktif.
+        </p>
+      `;
+  }
+
+  function updateAdjustmentFields() {
+    const type = document.getElementById(
+      "adj-type"
+    ).value;
+
+    const mode = adjModeSelect.value;
+
+    adjCreditContainer.classList.add("hidden");
+    adjCreditMultipleContainer.classList.add("hidden");
+
+    if (
+      type === "CASH" &&
+      mode === "CREDIT_ENTRIES"
+    ) {
+      adjCreditMultipleContainer.classList.remove(
+        "hidden"
+      );
+      return;
+    }
+
+    if (
+      type === "DEBIT" &&
+      mode === "CREDIT_ENTRY"
+    ) {
+      adjCreditContainer.classList.remove("hidden");
+    }
+  }
+
+  adjModeSelect.addEventListener(
+    "change",
+    updateAdjustmentModeUI
+  );
+
+  function closeCreditMultiSelect() {
+  adjCreditMultiMenu.classList.add("hidden");
+
+  adjCreditMultiToggle.setAttribute(
+    "aria-expanded",
+    "false"
+  );
+}
+
+function openCreditMultiSelect() {
+  adjCreditMultiMenu.classList.remove("hidden");
+
+  adjCreditMultiToggle.setAttribute(
+    "aria-expanded",
+    "true"
+  );
+}
+
+function updateCreditMultiLabel() {
+  const selected = Array.from(
+    document.querySelectorAll(
+      ".adj-credit-checkbox:checked"
+    )
+  );
+
+  if (selected.length === 0) {
+    adjCreditMultiLabel.textContent =
+      "Pilih beberapa piutang";
+    return;
+  }
+
+  const selectedNames = selected
+    .map((checkbox) => checkbox.dataset.name)
+    .filter(Boolean);
+
+  if (selectedNames.length <= 2) {
+    adjCreditMultiLabel.textContent =
+      selectedNames.join(", ");
+    return;
+  }
+
+  adjCreditMultiLabel.textContent =
+    `${selectedNames.length} piutang dipilih`;
+}
+
+adjCreditMultiToggle.addEventListener(
+  "click",
+  (event) => {
+    event.stopPropagation();
+
+    const isOpen =
+      adjCreditMultiToggle.getAttribute(
+        "aria-expanded"
+      ) === "true";
+
+    if (isOpen) {
+      closeCreditMultiSelect();
+    } else {
+      openCreditMultiSelect();
+    }
+  }
+);
+
+adjCreditMultiMenu.addEventListener(
+  "click",
+  (event) => {
+    event.stopPropagation();
+  }
+);
+
+document.addEventListener("click", () => {
+  closeCreditMultiSelect();
+});
+
+adjCreditCheckboxList.addEventListener(
+  "change",
+  (event) => {
+    if (
+      event.target.classList.contains(
+        "adj-credit-checkbox"
+      )
+    ) {
+      updateCreditMultiLabel();
+    }
+  }
+);
+
+
   async function openAdjustmentModal(type) {
     document.getElementById("adj-type").value = type;
 
@@ -588,66 +884,175 @@
     ).textContent =
       `Penyesuaian Manual — Selisih ${type}`;
 
-    document.getElementById("adj-amount").value = "";
-    document.getElementById("adj-note").value = "";
+    const amountInput = document.getElementById(
+      "adj-amount"
+    );
 
+    amountInput.value = "";
+    amountInput.disabled = false;
+    amountInput.removeAttribute("max");
+    amountInput.placeholder = "";
+
+    delete amountInput.dataset.availableCash;
+
+    document.getElementById("adj-note").value = "";
     clearAlert(adjAlert);
 
+    closeCreditMultiSelect();
+
+    adjCreditMultiLabel.textContent =
+      "Pilih beberapa piutang";
+
+    // Isi dropdown sesuai CASH atau DEBIT.
+    setAdjustmentModeOptions(type);
+
     if (type === "CASH") {
-      adjModeSelect.value = "NOMINAL";
-
-      document
-        .getElementById("adj-mode-container")
-        .classList.add("hidden");
-
-      adjCreditContainer.classList.add("hidden");
-    } else {
-      document
-        .getElementById("adj-mode-container")
-        .classList.remove("hidden");
-
-      adjModeSelect.value = "CREDIT_ENTRY";
-
-      const { ok, data } = await apiJson(
-        `/credits/by-session/${SESSION_ID}`
+      const {
+        ok: cashLimitOk,
+        data: cashLimitData,
+      } = await apiJson(
+        `/sessions/${SESSION_ID}/cash-adjustment-limit`
       );
 
-      if (ok && data) {
-        const activeCredits = data.filter(
-          (entry) =>
-            entry.status === "OUTSTANDING" &&
-            entry.nama_debitur !== null
+      if (!cashLimitOk || !cashLimitData) {
+        showAlert(
+          adjAlert,
+          "Gagal mengambil batas maksimal CASH."
+        );
+      } else {
+        const availableCash = Math.max(
+          Number(
+            cashLimitData.available_cash || 0
+          ),
+          0
         );
 
-        document.getElementById(
-          "adj-credit-id"
-        ).innerHTML =
-          activeCredits
+        amountInput.max = String(availableCash);
+
+        amountInput.dataset.availableCash =
+          String(availableCash);
+
+        amountInput.placeholder =
+          `Maksimal ${formatMoney(availableCash)}`;
+
+        // Isi otomatis sesuai sisa CASH.
+        amountInput.value =
+          availableCash > 0
+            ? String(availableCash)
+            : "";
+
+        if (availableCash <= 0) {
+          amountInput.disabled = true;
+
+          showAlert(
+            adjAlert,
+            "Tidak ada sisa CASH yang dapat dialokasikan."
+          );
+        }
+      }
+    }
+
+    document
+      .getElementById("adj-mode-container")
+      .classList.remove("hidden");
+
+    const multipleContainer = document.getElementById(
+      "adj-credit-multiple-container"
+    );
+
+    const checkboxList = document.getElementById(
+      "adj-credit-checkbox-list"
+    );
+
+    // Sembunyikan pilihan sebelum data selesai dimuat.
+    adjCreditContainer.classList.add("hidden");
+    multipleContainer.classList.add("hidden");
+
+    const { ok, data } = await apiJson(
+      `/sessions/${SESSION_ID}/available-credits`
+    );
+
+    if (type === "CASH") {
+      if (!ok || !Array.isArray(data)) {
+        checkboxList.innerHTML = `
+          <p class="muted credit-checkbox-empty">
+            Gagal memuat daftar piutang.
+          </p>
+        `;
+      } else {
+        checkboxList.innerHTML =
+          data
+            .map(
+              (entry) => `
+                <label class="credit-checkbox-item">
+                  <input
+                    type="checkbox"
+                    class="adj-credit-checkbox"
+                    value="${entry.id}"
+                    data-name="${entry.nama_debitur}"
+                  />
+
+                  <span class="credit-checkbox-content">
+                    <span class="credit-checkbox-name">
+                      ${entry.nama_debitur}
+                    </span>
+
+                    <span class="credit-checkbox-detail">
+                      Sisa ${formatMoney(entry.sisa)}
+                      — ${entry.status}
+                      — Sesi #${entry.session_id_asal}
+                      — ${entry.report_date || "-"}
+                    </span>
+                  </span>
+                </label>
+              `
+            )
+            .join("") ||
+          `
+            <p class="muted credit-checkbox-empty">
+              Tidak ada piutang aktif yang tersimpan.
+            </p>
+          `;
+      }
+    }
+
+    if (type === "DEBIT") {
+      const singleCreditSelect = document.getElementById(
+        "adj-credit-id"
+      );
+
+      if (!ok || !Array.isArray(data)) {
+        singleCreditSelect.innerHTML = `
+          <option value="">
+            -- Gagal memuat piutang --
+          </option>
+        `;
+      } else {
+        singleCreditSelect.innerHTML =
+          data
             .map(
               (entry) => `
                 <option value="${entry.id}">
                   ${entry.nama_debitur}
-                  (Sisa: ${formatMoney(entry.sisa)})
+                  — Sisa ${formatMoney(entry.sisa)}
+                  — Sesi #${entry.session_id_asal}
                 </option>
               `
             )
             .join("") ||
-          '<option value="">-- Tidak ada piutang aktif --</option>';
+          `
+            <option value="">
+              -- Tidak ada piutang aktif --
+            </option>
+          `;
       }
-
-      adjCreditContainer.classList.remove("hidden");
     }
+
+    // Tampilkan bagian yang sesuai dengan mode awal.
+    updateAdjustmentModeUI();
 
     adjModal.classList.remove("hidden");
   }
-
-  adjModeSelect.addEventListener("change", (event) => {
-    if (event.target.value === "CREDIT_ENTRY") {
-      adjCreditContainer.classList.remove("hidden");
-    } else {
-      adjCreditContainer.classList.add("hidden");
-    }
-  });
 
   document
     .getElementById("adj-modal-close")
@@ -656,18 +1061,108 @@
       () => adjModal.classList.add("hidden")
     );
 
+  adjModal.addEventListener("click", (event) => {
+    if (event.target === adjModal) {
+      adjModal.classList.add("hidden");
+    }
+  });
+
   adjForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     clearAlert(adjAlert);
 
-    const type = document.getElementById("adj-type").value;
+    const type = document.getElementById(
+      "adj-type"
+    ).value;
+
     const mode = adjModeSelect.value;
+
     const amount = Number(
       document.getElementById("adj-amount").value
     );
-    const creditEntryId =
-      document.getElementById("adj-credit-id").value;
-    const note = document.getElementById("adj-note").value;
+
+    const creditEntryId = adjCreditIdSelect.value;
+
+    const note = document
+      .getElementById("adj-note")
+      .value
+      .trim();
+
+    const selectedCreditIds = Array.from(
+      document.querySelectorAll(
+        ".adj-credit-checkbox:checked"
+      )
+    ).map((checkbox) => Number(checkbox.value));
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      showAlert(
+        adjAlert,
+        "Nominal penyesuaian harus lebih dari 0."
+      );
+      return;
+    }
+      if (
+        type === "CASH" &&
+        mode === "CREDIT_ENTRIES"
+      ) {
+        const availableCash = Number(
+          document
+            .getElementById("adj-amount")
+            .dataset.availableCash || 0
+        );
+
+        if (amount > availableCash) {
+          showAlert(
+            adjAlert,
+            `Nominal maksimal ${formatMoney(
+              availableCash
+            )}.`
+          );
+          return;
+        }
+      }
+    
+
+    if (!note) {
+      showAlert(
+        adjAlert,
+        "Catatan atau alasan wajib diisi."
+      );
+      return;
+    }
+
+    if (
+      mode === "CREDIT_ENTRIES" &&
+      selectedCreditIds.length === 0
+    ) {
+      showAlert(
+        adjAlert,
+        "Pilih minimal satu piutang."
+      );
+      return;
+    }
+
+    if (
+      mode === "CREDIT_ENTRY" &&
+      !creditEntryId
+    ) {
+      showAlert(
+        adjAlert,
+        "Pilih piutang terlebih dahulu."
+      );
+      return;
+    }
+
+    const submitButton = adjForm.querySelector(
+      'button[type="submit"]'
+    );
+
+    const originalButtonText =
+      submitButton.textContent;
+
+    submitButton.disabled = true;
+    submitButton.innerHTML =
+      '<span class="spinner"></span> Menyimpan...';
 
     const { ok, data } = await apiJson(
       `/sessions/${SESSION_ID}/adjust-manual`,
@@ -677,14 +1172,24 @@
           adjustment_type: type,
           mode,
           amount,
+
           credit_entry_id:
             mode === "CREDIT_ENTRY"
               ? Number(creditEntryId)
               : null,
+
+          credit_entry_ids:
+            mode === "CREDIT_ENTRIES"
+              ? selectedCreditIds
+              : [],
+
           note,
         },
       }
     );
+
+    submitButton.disabled = false;
+    submitButton.textContent = originalButtonText;
 
     if (!ok) {
       showAlert(
@@ -697,10 +1202,60 @@
 
     adjModal.classList.add("hidden");
 
-    await loadSummary();
     await loadCredits();
+    await loadSummary();
 
-    // Tidak menjalankan validasi otomatis.
+    /*
+      loadSummary() masih menampilkan hasil validasi lama.
+      Setelah itu, timpa Selisih Tunai dengan sisa CASH terbaru.
+    */
+    if (
+      type === "CASH" &&
+      mode === "CREDIT_ENTRIES"
+    ) {
+      let remainingCash = data?.remaining_cash;
+
+      /*
+        Fallback jika response adjust-manual belum
+        mengembalikan remaining_cash.
+      */
+      if (
+        remainingCash === null ||
+        remainingCash === undefined
+      ) {
+        const {
+          ok: limitOk,
+          data: limitData,
+        } = await apiJson(
+          `/sessions/${SESSION_ID}/cash-adjustment-limit`
+        );
+
+        if (limitOk && limitData) {
+          remainingCash = Number(
+            limitData.available_cash || 0
+          );
+        }
+      }
+
+      if (
+        remainingCash !== null &&
+        remainingCash !== undefined
+      ) {
+        document.getElementById(
+          "v-tunai-diff"
+        ).textContent = formatMoney(
+          Number(remainingCash)
+        );
+      }
+    }
+
+    showAlert(
+      validationAlert,
+      "Pembayaran piutang tersimpan. " +
+        "Sisa CASH sudah diperbarui. " +
+        "Jalankan validasi ulang untuk menyimpan hasil akhir.",
+      "success"
+    );
   });
 
   /* ---------------- Ringkasan Kredit / Piutang ---------------- */

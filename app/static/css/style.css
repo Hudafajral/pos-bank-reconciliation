@@ -73,7 +73,7 @@ p { margin: 0 0 .75rem 0; color: var(--text-muted); }
 
 .main { flex: 1; padding: 1.75rem; max-width: 1080px; margin: 0 auto; width: 100%; }
 
----------- Cards ----------
+/* ---------- Cards ---------- */
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -271,4 +271,299 @@ tr:last-child td { border-bottom: none; }
     color: #f59e0b;
     font-weight: bold;
     margin-top: 0.25rem;
+}
+
+/* =========================================================
+   Penyesuaian manual dan dropdown beberapa piutang
+   ========================================================= */
+
+.btn-block {
+  width: 100%;
+}
+
+/*
+  Nama class ini harus sama dengan HTML:
+  <div class="credit-multi-dropdown">
+*/
+.credit-multi-dropdown {
+  position: relative;
+  width: 100%;
+}
+
+.credit-multi-toggle {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 14px;
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+
+  color: var(--text);
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.credit-multi-toggle:hover,
+.credit-multi-toggle:focus {
+  border-color: var(--primary);
+  outline: none;
+}
+
+/*
+  Nama class ini harus sama dengan HTML:
+  <span class="credit-multi-arrow">
+*/
+.credit-multi-arrow {
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.credit-multi-toggle[aria-expanded="true"]
+  .credit-multi-arrow {
+  transform: rotate(180deg);
+}
+
+/* Pastikan dropdown benar-benar tertutup. */
+.credit-multi-menu.hidden {
+  display: none !important;
+}
+
+/*
+  position:absolute membuat daftar muncul sebagai overlay,
+  sehingga tidak menambah tinggi modal.
+*/
+.credit-multi-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 9999;
+
+  overflow: hidden;
+
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.5);
+}
+
+/* Bagian inilah yang dapat di-scroll. */
+.credit-multi-list {
+  max-height: 220px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 10px;
+}
+
+.credit-checkbox-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+
+  padding: 10px 4px;
+  margin: 0;
+
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.credit-checkbox-item:last-child {
+  border-bottom: none;
+}
+
+.credit-checkbox-item:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.credit-checkbox-item input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  margin: 3px 0 0;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.credit-checkbox-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.credit-checkbox-name {
+  display: block;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.credit-checkbox-detail {
+  display: block;
+  margin-top: 3px;
+
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.credit-checkbox-empty {
+  margin: 0;
+  padding: 12px 4px;
+  text-align: center;
+}
+
+.credit-allocation-help {
+  margin-top: 8px;
+  margin-bottom: 0;
+  font-size: 0.83rem;
+}
+
+/*
+  Mencegah dropdown terpotong batas modal.
+*/
+#adjustment-modal .modal {
+  overflow: visible;
+}
+
+/* =========================================================
+   FINAL FIX — dropdown beberapa piutang
+   ========================================================= */
+
+#adjustment-modal .modal {
+  overflow: visible !important;
+}
+
+#adjustment-modal .credit-multi-dropdown {
+  position: relative !important;
+  width: 100% !important;
+}
+
+#adjustment-modal #adj-credit-multi-toggle {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+
+  width: 100% !important;
+  min-height: 44px !important;
+  padding: 10px 12px !important;
+
+  color: var(--text) !important;
+  background: var(--bg-soft) !important;
+
+  border: 1px solid var(--border) !important;
+  border-radius: 8px !important;
+
+  font-family: inherit !important;
+  font-size: 0.92rem !important;
+  font-weight: 400 !important;
+  text-align: left !important;
+
+  cursor: pointer !important;
+}
+
+#adjustment-modal #adj-credit-multi-toggle:hover,
+#adjustment-modal #adj-credit-multi-toggle:focus {
+  outline: none !important;
+  border-color: var(--primary) !important;
+}
+
+#adjustment-modal .credit-multi-arrow {
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+#adjustment-modal
+#adj-credit-multi-toggle[aria-expanded="true"]
+.credit-multi-arrow {
+  transform: rotate(180deg);
+}
+
+/* Saat ditutup */
+#adjustment-modal #adj-credit-multi-menu.hidden {
+  display: none !important;
+}
+
+/* Saat dibuka */
+#adjustment-modal #adj-credit-multi-menu {
+  position: absolute !important;
+  top: calc(100% + 5px) !important;
+  left: 0 !important;
+  right: 0 !important;
+
+  z-index: 99999 !important;
+  display: block;
+
+  overflow: hidden !important;
+
+  background: var(--bg-soft) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 8px !important;
+
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55) !important;
+}
+
+#adjustment-modal #adj-credit-checkbox-list {
+  max-height: 210px !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+
+  padding: 6px 10px !important;
+}
+
+#adjustment-modal .credit-checkbox-item {
+  display: flex !important;
+  align-items: flex-start !important;
+  gap: 10px !important;
+
+  margin: 0 !important;
+  padding: 9px 4px !important;
+
+  border-bottom: 1px solid var(--border) !important;
+  cursor: pointer;
+}
+
+#adjustment-modal .credit-checkbox-item:last-child {
+  border-bottom: none !important;
+}
+
+#adjustment-modal .credit-checkbox-item:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+#adjustment-modal
+.credit-checkbox-item
+input[type="checkbox"] {
+  width: 17px !important;
+  height: 17px !important;
+  margin: 3px 0 0 !important;
+  flex-shrink: 0;
+}
+
+#adjustment-modal .credit-checkbox-content {
+  flex: 1;
+  min-width: 0;
+}
+
+#adjustment-modal .credit-checkbox-name {
+  display: block;
+  color: var(--text);
+  font-weight: 700;
+}
+
+#adjustment-modal .credit-checkbox-detail {
+  display: block;
+  margin-top: 2px;
+
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  line-height: 1.35;
 }

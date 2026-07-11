@@ -19,6 +19,7 @@
         <span id="session-status-badge" class="badge">-</span>
       </div>
 
+      <!-- Ringkasan -->
       <div class="card">
         <h3>Ringkasan</h3>
         <div id="summary-loading" class="muted">Memuat ringkasan...</div>
@@ -35,6 +36,7 @@
         </div>
       </div>
 
+      <!-- Upload PDF -->
       <div class="card">
         <h3>1. Upload PDF Laporan Kas</h3>
         <p>Sistem akan mengekstrak total & ringkasan kredit secara otomatis dari PDF.</p>
@@ -55,6 +57,7 @@
         </div>
       </div>
 
+      <!-- Upload Transfers -->
       <div class="card">
         <h3>2. Upload Bukti Transfer</h3>
         <p>Bisa unggah beberapa gambar sekaligus (mutasi BCA). Diproses via OCR otomatis.</p>
@@ -71,6 +74,7 @@
         <div id="transfer-results"></div>
       </div>
 
+      <!-- Cash Transactions -->
       <div class="card">
         <h3>3. Transaksi Kas Manual</h3>
         <p>Catat setoran ke brankas (SAFE_IN) dan pengeluaran dari laci kasir (DRAWER_OUT). Menyimpan akan menggantikan seluruh data sebelumnya untuk sesi ini.</p>
@@ -87,6 +91,7 @@
         </div>
       </div>
 
+      <!-- Validation -->
       <div class="card">
         <h3>4. Jalankan Validasi</h3>
         <div id="validation-alert"></div>
@@ -118,6 +123,7 @@
         </div>
       </div>
 
+      <!-- Credit summary -->
       <div class="card">
         <h3>5. Ringkasan Kredit / Piutang</h3>
         <div id="credit-loading" class="muted">Memuat ringkasan kredit...</div>
@@ -127,6 +133,7 @@
     </main>
   </div>
 
+  <!-- Pay debtor modal -->
   <div id="pay-modal" class="modal-backdrop hidden">
     <div class="modal">
       <div class="modal-header">
@@ -172,9 +179,19 @@
         
         <div class="field" id="adj-mode-container">
           <label for="adj-mode">Cara Penyesuaian</label>
+
           <select id="adj-mode">
-            <option value="CREDIT_ENTRY">Pilih & Potong dari Data Credit (Piutang)</option>
-            <option value="NOMINAL">Input Nominal Override Manual</option>
+            <option value="CREDIT_ENTRIES">
+              Alokasikan ke Beberapa Piutang
+            </option>
+
+            <option value="NOMINAL">
+              Input Nominal Manual
+            </option>
+
+            <option value="CREDIT_ENTRY">
+              Pilih Satu Piutang
+            </option>
           </select>
         </div>
 
@@ -182,6 +199,47 @@
           <label for="adj-credit-id">Pilih Piutang Debitur Active</label>
           <select id="adj-credit-id">
             </select>
+        </div>
+
+        <div
+          class="field hidden"
+          id="adj-credit-multiple-container"
+        >
+          <label>Pilih Piutang</label>
+
+          <div class="credit-multi-dropdown">
+            <button
+              type="button"
+              class="credit-multi-toggle"
+              id="adj-credit-multi-toggle"
+              aria-expanded="false"
+            >
+              <span id="adj-credit-multi-label">
+                Pilih beberapa piutang
+              </span>
+
+              <span class="credit-multi-arrow">▾</span>
+            </button>
+
+            <div
+              class="credit-multi-menu hidden"
+              id="adj-credit-multi-menu"
+            >
+              <div
+                class="credit-multi-list"
+                id="adj-credit-checkbox-list"
+              >
+                <p class="muted credit-checkbox-empty">
+                  Memuat daftar piutang...
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <p class="muted credit-allocation-help">
+            Dana dialokasikan sesuai urutan piutang yang dipilih
+            sampai nominal tunai habis.
+          </p>
         </div>
 
         <div class="field">
@@ -194,7 +252,7 @@
           <input type="text" id="adj-note" placeholder="Contoh: Dibulatkan admin / potong utang" required />
         </div>
 
-        <button type="submit" class="btn btn-primary" style="width:100%">Terapkan Penyesuaian</button>
+        <button type="submit" class="btn btn-primary btn-block" style="width:100%">Terapkan Penyesuaian</button>
       </form>
     </div>
   </div>

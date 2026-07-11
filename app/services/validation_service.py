@@ -18,7 +18,7 @@ def compute_cash_physical(db: Session, session_id: int) -> int:
         .filter(CashTransaction.session_id == session_id)
         .all()
     )
-    safe_in = sum(x.amount for x in items if x.type == "SAFE_IN")
+    safe_in = sum(x.amount for x in items if x.type  == "SAFE_IN")
     drawer_out = sum(x.amount for x in items if x.type == "DRAWER_OUT")
     return safe_in + drawer_out
 
@@ -97,16 +97,27 @@ def run_validation(db: Session, session_id: int) -> ValidationResult:
     debit_diff_setelah_piutang = debit_diff - total_auto_match_murni
 
     # Hitung pelunasan tunai manual (CASH) untuk balance laci kas fisik
-    total_pelunasan_masuk_tunai = (
-        db.query(func.sum(CreditPayment.amount))
-        .filter(
-            CreditPayment.session_id == session_id,
-            CreditPayment.method.in_(["CASH", "MANUAL_CASH", "MANUAL_TUNAI"])
+    total_pelunasan_masuk_tunai = int(
+        (
+            db.query(
+                func.coalesce(
+                    func.sum(CreditPayment.amount),
+                    0,
+                )
+            )
+            .filter(
+                CreditPayment.session_id == session_id,
+                CreditPayment.method == "CASH",
+            )
+            .scalar()
         )
-        .scalar() or 0
+        or 0
     )
-    selisih_tunai_setelah_piutang = tunai_diff + total_pelunasan_masuk_tunai
 
+    selisih_tunai_setelah_piutang = (
+        tunai_diff - total_pelunasan_masuk_tunai
+    )
+    
     vr = db.query(ValidationResult).filter(ValidationResult.session_id == session_id).first()
     if not vr:
         vr = ValidationResult(session_id=session_id)
@@ -117,7 +128,7 @@ def run_validation(db: Session, session_id: int) -> ValidationResult:
     vr.tunai_pdf = tunai_pdf
     vr.tunai_input_net = cash_physical
     vr.debit_diff = debit_diff
-    vr.tunai_diff = tunai_diff
+    vr.tunai_diff = selisih_tunai_setelah_piutang
     
     vr.is_valid = (abs(debit_diff_setelah_piutang) <= tolerance) and (abs(selisih_tunai_setelah_piutang) <= tolerance)
     vr.debit_diff_setelah_piutang = debit_diff_setelah_piutang
