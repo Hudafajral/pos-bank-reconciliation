@@ -567,3 +567,213 @@ input[type="checkbox"] {
   font-size: 0.82rem;
   line-height: 1.35;
 }
+
+
+
+/* =========================================================
+   RESPONSIVE MOBILE
+   Tambahkan di bagian PALING BAWAH style.css
+   ========================================================= */
+
+img,
+video,
+canvas {
+  max-width: 100%;
+  height: auto;
+}
+
+@media (max-width: 720px) {
+  html,
+  body {
+    width: 100%;
+    overflow-x: hidden;
+    font-size: 14px;
+  }
+
+  /* Navbar */
+  .navbar {
+    padding: 0.75rem 1rem;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .navbar-brand {
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* Membatalkan display:none dari media query sebelumnya */
+  .navbar-links {
+    display: flex;
+    width: 100%;
+    gap: 0.5rem;
+    overflow-x: auto;
+    padding-bottom: 0.25rem;
+    scrollbar-width: thin;
+  }
+
+  .navbar-links a {
+    flex-shrink: 0;
+    white-space: nowrap;
+    padding: 0.45rem 0.65rem;
+    background: var(--surface);
+    border-radius: 6px;
+  }
+
+  .navbar-right {
+    width: 100%;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  /* Halaman utama */
+  .main {
+    width: 100%;
+    max-width: 100%;
+    padding: 0.75rem;
+  }
+
+  /* Card */
+  .card {
+    width: 100%;
+    padding: 1rem;
+    margin-bottom: 1rem;
+  }
+
+  .card-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  .card-grid {
+    grid-template-columns: 1fr;
+  }
+
+  /* Form */
+  .form-row,
+  .session-header,
+  .session-form,
+  .form-buat-sesi,
+  .container-dashboard-top {
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+
+  .form-row > * {
+    width: 100%;
+    min-width: 0;
+    flex: none;
+  }
+
+  .session-form-container,
+  .card-buat-sesi,
+  .credit-widget {
+    width: 100%;
+    min-width: 0 !important;
+    flex: none !important;
+  }
+
+  .report-date-field,
+  .field-tanggal {
+    width: 100%;
+    max-width: none !important;
+  }
+
+  .button-field,
+  .field-tombol {
+    width: 100%;
+    flex: none !important;
+  }
+
+  .button-field .btn,
+  .field-tombol .btn,
+  .login-card .btn {
+    width: 100%;
+  }
+
+  /* Login dan register */
+  .center-page {
+    min-height: 100dvh;
+    padding: 1rem;
+    align-items: center;
+  }
+
+  .login-card {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .login-card.card {
+    padding: 1.25rem 1rem;
+  }
+
+  /* Tabel dapat digeser ke samping */
+  .table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .table-wrap table {
+    min-width: 680px;
+  }
+
+  /* Modal */
+  .modal-backdrop {
+    padding: 1rem;
+    align-items: flex-start;
+    overflow-y: auto;
+  }
+
+  .modal {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    overflow-y: auto;
+  }
+
+  #adjustment-modal .modal {
+    overflow-y: auto !important;
+  }
+
+  /* Dropdown piutang */
+  .credit-multi-list,
+  #adjustment-modal #adj-credit-checkbox-list {
+    max-height: 180px !important;
+  }
+}
+
+@media (max-width: 480px) {
+  h1 {
+    font-size: 1.35rem;
+  }
+
+  h2 {
+    font-size: 1.15rem;
+  }
+
+  .navbar-user {
+    font-size: 0.78rem;
+  }
+
+  .card {
+    padding: 0.85rem;
+  }
+
+  .modal {
+    padding: 1rem;
+  }
+
+  input[type="text"],
+  input[type="password"],
+  input[type="number"],
+  input[type="date"],
+  input[type="datetime-local"],
+  input[type="email"],
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
