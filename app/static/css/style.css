@@ -777,3 +777,71 @@ canvas {
     font-size: 16px;
   }
 }
+
+/* ===== FIX KHUSUS DASHBOARD DI HP ===== */
+@media screen and (max-width: 720px) {
+
+  /* Buat Sesi Baru dan Total Sisa Credit harus turun ke bawah */
+  .container-dashboard-top,
+  .form-row.container-dashboard-top {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    width: 100% !important;
+    gap: 1rem !important;
+  }
+
+  .container-dashboard-top .card-buat-sesi,
+  .container-dashboard-top .credit-widget {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    flex: 0 0 100% !important;
+    margin: 0 !important;
+  }
+
+  .form-buat-sesi,
+  .card-buat-sesi .form-row {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    width: 100% !important;
+  }
+
+  .field-tanggal,
+  .field-tombol,
+  .report-date-field,
+  .button-field {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .field-tanggal input,
+  .report-date-field input,
+  .field-tombol button,
+  .button-field button {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  /* Riwayat sesi dapat digeser ke kanan-kiri */
+  .table-wrap {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .table-wrap table {
+    width: 680px !important;
+    min-width: 680px !important;
+  }
+
+  .table-wrap th,
+  .table-wrap td {
+    white-space: nowrap !important;
+  }
+}
